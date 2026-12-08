@@ -12,7 +12,7 @@
 - [x] Add REST endpoint `GET /api/question-sets` to fetch sets by grade level.
 
 ## Phase 3: Frontend 3D Core (Vite + React Three Fiber)
-- [ ] Setup Vite + React + TS + Tailwind CSS + Zustand (`useGameStore.ts`).
+- [x] Setup Vite + React + TS + Tailwind CSS + Zustand (`useGameStore.ts`).
 - [ ] Build 3-lane track component (`Track.tsx`) and low-poly player pet (`PlayerPet.tsx`) with Left/Right arrow & swipe controls.
 - [ ] Build `AnswerGates.tsx` rendering 3 gates per question and Z-axis collision detection.
 

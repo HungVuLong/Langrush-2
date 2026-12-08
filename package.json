@@ -9,9 +9,10 @@
     "server"
   ],
   "scripts": {
-    "build": "npm run build --workspace @langrush/shared && npm run build --workspace @langrush/server",
-    "typecheck": "npm run typecheck --workspace @langrush/shared && npm run typecheck --workspace @langrush/server",
+    "build": "npm run build --workspace @langrush/shared && npm run build --workspace @langrush/server && npm run build --workspace @langrush/client",
+    "typecheck": "npm run typecheck --workspace @langrush/shared && npm run typecheck --workspace @langrush/server && npm run typecheck --workspace @langrush/client",
     "dev": "npm run dev --workspace @langrush/server",
+    "dev:client": "npm run dev --workspace @langrush/client",
     "seed": "npm run seed --workspace @langrush/server",
     "prisma:generate": "npm run prisma:generate --workspace @langrush/server"
   },
