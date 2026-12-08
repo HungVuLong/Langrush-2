@@ -42,6 +42,7 @@ interface GameState extends RaceState {
   setCombo: (combo: number) => void;
   syncOpponent: (player: PlayerState) => void;
   removeOpponent: (playerId: string) => void;
+  startRace: () => void;
   resetRace: () => void;
   reset: () => void;
 }
@@ -106,6 +107,17 @@ export const useGameStore = create<GameState>((set) => ({
       delete opponents[playerId];
       return { opponents };
     }),
+
+  startRace: () =>
+    set((state) => ({
+      phase: 'racing',
+      questions: state.questions,
+      questionIndex: 0,
+      lane: 'center',
+      score: 0,
+      combo: 0,
+      opponents: {},
+    })),
 
   resetRace: () => set({ ...initialRaceState }),
 

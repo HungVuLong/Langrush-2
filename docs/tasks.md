@@ -13,8 +13,8 @@
 
 ## Phase 3: Frontend 3D Core (Vite + React Three Fiber)
 - [x] Setup Vite + React + TS + Tailwind CSS + Zustand (`useGameStore.ts`).
-- [ ] Build 3-lane track component (`Track.tsx`) and low-poly player pet (`PlayerPet.tsx`) with Left/Right arrow & swipe controls.
-- [ ] Build `AnswerGates.tsx` rendering 3 gates per question and Z-axis collision detection.
+- [x] Build 3-lane track component (`Track.tsx`) and low-poly player pet (`PlayerPet.tsx`) with Left/Right arrow & swipe controls.
+- [x] Build `AnswerGates.tsx` rendering 3 gates per question and Z-axis collision detection.
 
 ## Phase 4: UI Screens & Audio Integration
 - [ ] Build `Home.tsx` (PIN input + Create Room modal) and `Lobby.tsx` (3D waiting room).
