@@ -1,0 +1,56 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GradeLevel {
+  PRIMARY
+  SECONDARY
+}
+
+model QuestionSet {
+  id           String   @id @default(uuid())
+  title        String
+  gradeLevel   GradeLevel
+  language     String   @default("en")
+  questions    Question[]
+  matchHistory MatchHistory[]
+
+  @@index([gradeLevel])
+}
+
+model Question {
+  id           String      @id @default(uuid())
+  setId        String
+  set          QuestionSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+  promptText   String
+  audioText    String?
+  imageUrl     String?
+  options      Json
+  correctIndex Int
+
+  @@index([setId])
+}
+
+model Pet {
+  id         String @id @default(uuid())
+  name       String
+  modelConfig Json
+  unlockCost Int    @default(300)
+}
+
+model MatchHistory {
+  id            String      @id @default(uuid())
+  roomPin       String
+  setId         String
+  set           QuestionSet @relation(fields: [setId], references: [id])
+  playerResults Json
+  playedAt      DateTime    @default(now())
+
+  @@index([roomPin])
+  @@index([setId])
+}

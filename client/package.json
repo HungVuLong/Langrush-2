@@ -1,0 +1,6 @@
+{
+  "name": "@langrush/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LangRush frontend workspace (Vite + React + React Three Fiber) - scaffolded in Phase 3"
+}

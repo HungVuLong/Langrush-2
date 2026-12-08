@@ -1,0 +1,21 @@
+{
+  "name": "langrush",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LangRush - 3D multiplayer language-racing game for Primary and Secondary students",
+  "workspaces": [
+    "shared",
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace @langrush/shared && npm run build --workspace @langrush/server",
+    "typecheck": "npm run typecheck --workspace @langrush/shared && npm run typecheck --workspace @langrush/server",
+    "dev": "npm run dev --workspace @langrush/server",
+    "seed": "npm run seed --workspace @langrush/server",
+    "prisma:generate": "npm run prisma:generate --workspace @langrush/server"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

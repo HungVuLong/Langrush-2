@@ -1,15 +1,15 @@
 # Implementation Tasks - LangRush
 
 ## Phase 1: Monorepo & Database Setup
-- [ ] Initialize root `package.json` with workspaces (`shared`, `client`, `server`).
-- [ ] Create `shared/types.ts` with `GradeLevel`, `QuestionDTO`, `PlayerState`, and Socket event interfaces.
-- [ ] Setup `server/` with Express, TypeScript, and Prisma (`schema.prisma` for PostgreSQL).
-- [ ] Create `server/prisma/seed.ts` with 2 sample sets (1 `PRIMARY` Animals set, 1 `SECONDARY` Grammar set).
+- [x] Initialize root `package.json` with workspaces (`shared`, `client`, `server`).
+- [x] Create `shared/types.ts` with `GradeLevel`, `QuestionDTO`, `PlayerState`, and Socket event interfaces.
+- [x] Setup `server/` with Express, TypeScript, and Prisma (`schema.prisma` for PostgreSQL).
+- [x] Create `server/prisma/seed.ts` with 2 sample sets (1 `PRIMARY` Animals set, 1 `SECONDARY` Grammar set).
 
 ## Phase 2: Backend Room & Socket Engine
-- [ ] Implement `RoomManager` class in `server/src/socket/RoomManager.ts` (4-digit PIN generator, RAM state).
-- [ ] Wire up Socket.io events (`create_room`, `join_room`, `start_game`, `player_sync`, `game_over`).
-- [ ] Add REST endpoint `GET /api/question-sets` to fetch sets by grade level.
+- [x] Implement `RoomManager` class in `server/src/socket/RoomManager.ts` (4-digit PIN generator, RAM state).
+- [x] Wire up Socket.io events (`create_room`, `join_room`, `start_game`, `player_sync`, `game_over`).
+- [x] Add REST endpoint `GET /api/question-sets` to fetch sets by grade level.
 
 ## Phase 3: Frontend 3D Core (Vite + React Three Fiber)
 - [ ] Setup Vite + React + TS + Tailwind CSS + Zustand (`useGameStore.ts`).
