@@ -1,0 +1,27 @@
+const MESSAGES: Record<string, string> = {
+  INVALID_PIN: 'Mã PIN phải gồm đúng 4 chữ số.',
+  ROOM_NOT_FOUND: 'Không tìm thấy phòng. Kiểm tra lại mã PIN nhé.',
+  ROOM_ALREADY_STARTED: 'Phòng này đã bắt đầu đua rồi.',
+  INVALID_NICKNAME: 'Tên phải có từ 1 đến 20 ký tự.',
+  INVALID_PET: 'Hãy chọn một linh vật trước khi vào phòng.',
+  ROOM_FULL: 'Phòng đã đủ 8 tay đua.',
+  NICKNAME_TAKEN: 'Tên này đã có người dùng, thử tên khác nhé.',
+  QUESTION_SET_NOT_FOUND: 'Bộ câu hỏi không tồn tại.',
+  INVALID_CREATE_ROOM_PAYLOAD: 'Thông tin tạo phòng chưa hợp lệ.',
+  INTERNAL_ERROR: 'Máy chủ gặp lỗi, thử lại nhé.',
+  SOCKET_CONNECT_TIMEOUT: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+  SOCKET_ACK_TIMEOUT: 'Máy chủ phản hồi chậm, thử lại nhé.',
+};
+
+export function errorMessage(code?: string): string {
+  if (!code) {
+    return 'Có lỗi xảy ra, thử lại nhé.';
+  }
+
+  return MESSAGES[code] ?? MESSAGES.INTERNAL_ERROR ?? 'Có lỗi xảy ra, thử lại nhé.';
+}
+
+export function isConnectionError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.startsWith('SOCKET_');
+}

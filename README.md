@@ -54,9 +54,12 @@ cp .env.example .env
 npx prisma migrate dev
 npm run seed -w server
 
-# Chạy client + server ở chế độ phát triển
+# Chạy server (terminal 1) và client (terminal 2)
 npm run dev
+npm run dev:client
 ```
+
+Mở `http://localhost:5173`, nhập PIN hoặc tạo phòng mới. Server API chạy ở `http://localhost:3001`.
 
 ## 📚 Tài liệu
 
@@ -66,4 +69,4 @@ npm run dev
 
 ## 🗺️ Trạng thái
 
-Dự án đang ở giai đoạn **thiết kế & khung ban đầu**. Tiến độ triển khai được theo dõi bằng checkbox trong [`docs/tasks.md`](docs/tasks.md).
+Dự án đã hoàn thành **Phase 1–4**: monorepo + PostgreSQL, socket room engine, đường đua 3D, và đầy đủ màn hình Home → Lobby → Race → Podium. Tiến độ chi tiết nằm trong [`docs/tasks.md`](docs/tasks.md).

@@ -6,6 +6,7 @@ import type { Group } from 'three';
 import type { Lane } from '@langrush/shared';
 
 import { laneX } from '../game/constants';
+import { PetModel } from './PetModel';
 
 interface PlayerPetProps {
   lane: Lane;
@@ -13,17 +14,8 @@ interface PlayerPetProps {
   petId?: string;
 }
 
-const PET_COLORS: Record<string, { body: string; accent: string }> = {
-  'pet-fox': { body: '#f97316', accent: '#fed7aa' },
-  'pet-bunny': { body: '#f8fafc', accent: '#fda4af' },
-  'pet-dino': { body: '#22c55e', accent: '#bbf7d0' },
-};
-
-const DEFAULT_COLORS = { body: '#0ea5e9', accent: '#bae6fd' };
-
 export function PlayerPet({ lane, stunned, petId }: PlayerPetProps) {
   const groupRef = useRef<Group>(null);
-  const colors = (petId ? PET_COLORS[petId] : undefined) ?? DEFAULT_COLORS;
 
   useFrame((state, delta) => {
     const group = groupRef.current;
@@ -52,53 +44,7 @@ export function PlayerPet({ lane, stunned, petId }: PlayerPetProps) {
 
   return (
     <group ref={groupRef} position={[laneX(lane), 0, 0]}>
-      {/* Body */}
-      <mesh position={[0, 0.75, 0]}>
-        <boxGeometry args={[0.9, 0.7, 1.2]} />
-        <meshStandardMaterial color={colors.body} />
-      </mesh>
-
-      {/* Head */}
-      <mesh position={[0, 1.15, -0.75]}>
-        <boxGeometry args={[0.65, 0.6, 0.6]} />
-        <meshStandardMaterial color={colors.body} />
-      </mesh>
-
-      {/* Ears */}
-      <mesh position={[-0.2, 1.55, -0.75]}>
-        <boxGeometry args={[0.15, 0.3, 0.12]} />
-        <meshStandardMaterial color={colors.accent} />
-      </mesh>
-      <mesh position={[0.2, 1.55, -0.75]}>
-        <boxGeometry args={[0.15, 0.3, 0.12]} />
-        <meshStandardMaterial color={colors.accent} />
-      </mesh>
-
-      {/* Eyes */}
-      <mesh position={[-0.18, 1.2, -1.06]}>
-        <sphereGeometry args={[0.07, 12, 12]} />
-        <meshStandardMaterial color="#0f172a" />
-      </mesh>
-      <mesh position={[0.18, 1.2, -1.06]}>
-        <sphereGeometry args={[0.07, 12, 12]} />
-        <meshStandardMaterial color="#0f172a" />
-      </mesh>
-
-      {/* Legs */}
-      {[-0.3, 0.3].map((x) =>
-        [-0.35, 0.35].map((z) => (
-          <mesh key={`${x}-${z}`} position={[x, 0.25, z]}>
-            <boxGeometry args={[0.16, 0.5, 0.16]} />
-            <meshStandardMaterial color={colors.accent} />
-          </mesh>
-        )),
-      )}
-
-      {/* Tail */}
-      <mesh position={[0, 1, 0.72]} rotation={[0.8, 0, 0]}>
-        <cylinderGeometry args={[0.07, 0.1, 0.55, 8]} />
-        <meshStandardMaterial color={colors.accent} />
-      </mesh>
+      <PetModel petId={petId} />
     </group>
   );
 }

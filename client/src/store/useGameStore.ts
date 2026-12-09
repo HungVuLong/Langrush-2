@@ -1,11 +1,6 @@
 import { create } from 'zustand';
 
-import type {
-  Lane,
-  PlayerState,
-  QuestionDTO,
-  RoomStateDTO,
-} from '@langrush/shared';
+import type { Lane, PlayerState, PodiumEntry, QuestionDTO, RoomStateDTO } from '@langrush/shared';
 
 export type GamePhase = 'home' | 'lobby' | 'racing' | 'finished';
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
@@ -16,6 +11,9 @@ interface RaceState {
   lane: Lane;
   score: number;
   combo: number;
+  correctCount: number;
+  wrongCount: number;
+  wrongQuestionIds: string[];
   opponents: Record<string, PlayerState>;
 }
 
@@ -26,6 +24,8 @@ interface GameState extends RaceState {
   nickname: string;
   petId: string;
   room: RoomStateDTO | null;
+  podium: PodiumEntry[];
+  matchId: string | null;
 
   setConnection: (status: ConnectionStatus) => void;
   setPhase: (phase: GamePhase) => void;
@@ -38,10 +38,10 @@ interface GameState extends RaceState {
   setQuestions: (questions: QuestionDTO[]) => void;
   setQuestionIndex: (index: number) => void;
   setLane: (lane: Lane) => void;
-  addScore: (points: number) => void;
-  setCombo: (combo: number) => void;
+  recordAnswer: (questionId: string, correct: boolean) => void;
   syncOpponent: (player: PlayerState) => void;
   removeOpponent: (playerId: string) => void;
+  setPodium: (podium: PodiumEntry[], matchId?: string) => void;
   startRace: () => void;
   resetRace: () => void;
   reset: () => void;
@@ -53,6 +53,9 @@ const initialRaceState: RaceState = {
   lane: 'center',
   score: 0,
   combo: 0,
+  correctCount: 0,
+  wrongCount: 0,
+  wrongQuestionIds: [],
   opponents: {},
 };
 
@@ -63,6 +66,8 @@ const initialGameState = {
   nickname: '',
   petId: '',
   room: null,
+  podium: [] as PodiumEntry[],
+  matchId: null,
 };
 
 export const useGameStore = create<GameState>((set) => ({
@@ -89,12 +94,26 @@ export const useGameStore = create<GameState>((set) => ({
 
   setLane: (lane) => set({ lane }),
 
-  addScore: (points) =>
-    set((state) => ({
-      score: state.score + Math.max(0, Math.round(points)),
-    })),
+  recordAnswer: (questionId, correct) =>
+    set((state) => {
+      if (correct) {
+        const combo = state.combo + 1;
 
-  setCombo: (combo) => set({ combo: Math.max(0, Math.floor(combo)) }),
+        return {
+          combo,
+          score: state.score + 100 * combo,
+          correctCount: state.correctCount + 1,
+        };
+      }
+
+      return {
+        combo: 0,
+        wrongCount: state.wrongCount + 1,
+        wrongQuestionIds: state.wrongQuestionIds.includes(questionId)
+          ? state.wrongQuestionIds
+          : [...state.wrongQuestionIds, questionId],
+      };
+    }),
 
   syncOpponent: (player) =>
     set((state) => ({
@@ -108,6 +127,9 @@ export const useGameStore = create<GameState>((set) => ({
       return { opponents };
     }),
 
+  setPodium: (podium, matchId) =>
+    set({ podium, matchId: matchId ?? null }),
+
   startRace: () =>
     set((state) => ({
       phase: 'racing',
@@ -116,7 +138,12 @@ export const useGameStore = create<GameState>((set) => ({
       lane: 'center',
       score: 0,
       combo: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      wrongQuestionIds: [],
       opponents: {},
+      podium: [],
+      matchId: null,
     })),
 
   resetRace: () => set({ ...initialRaceState }),

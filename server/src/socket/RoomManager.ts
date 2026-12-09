@@ -46,6 +46,7 @@ export interface UpdatePlayerParams {
   lane: Lane;
   score: number;
   combo: number;
+  progress: number;
 }
 
 export interface GameResultInput {
@@ -70,6 +71,10 @@ const NICKNAME_MAX_LENGTH = 20;
 
 function toSafeInt(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
+function toProgress(value: number): number {
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 }
 
 /**
@@ -207,6 +212,7 @@ export class RoomManager {
     lane,
     score,
     combo,
+    progress,
   }: UpdatePlayerParams): { room: Room; player: RoomPlayer } | null {
     const room = this.getRoomForSocket(socketId);
 
@@ -223,6 +229,7 @@ export class RoomManager {
     player.lane = lane;
     player.score = toSafeInt(score);
     player.combo = toSafeInt(combo);
+    player.progress = toProgress(progress);
 
     return { room, player };
   }

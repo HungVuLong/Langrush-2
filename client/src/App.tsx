@@ -1,19 +1,23 @@
-import { useEffect } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 
-import { RaceScene } from './components/RaceScene';
-import { DEMO_QUESTIONS } from './game/demoQuestions';
-import { useGameStore } from './store/useGameStore';
+import { SocketBridge } from './components/SocketBridge';
+import { HomePage } from './pages/Home';
+import { LobbyPage } from './pages/Lobby';
+import { PodiumPage } from './pages/Podium';
+import { RacePage } from './pages/Race';
 
 export default function App() {
-  useEffect(() => {
-    const store = useGameStore.getState();
+  return (
+    <div className="h-full w-full">
+      <SocketBridge />
 
-    if (store.questions.length === 0) {
-      store.setQuestions(DEMO_QUESTIONS);
-    }
-
-    store.startRace();
-  }, []);
-
-  return <RaceScene />;
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/lobby/:pin" element={<LobbyPage />} />
+        <Route path="/race/:pin" element={<RacePage />} />
+        <Route path="/podium/:pin" element={<PodiumPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </div>
+  );
 }

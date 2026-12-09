@@ -17,6 +17,6 @@
 - [x] Build `AnswerGates.tsx` rendering 3 gates per question and Z-axis collision detection.
 
 ## Phase 4: UI Screens & Audio Integration
-- [ ] Build `Home.tsx` (PIN input + Create Room modal) and `Lobby.tsx` (3D waiting room).
-- [ ] Build `RaceHUD.tsx` with Web Speech API auto-pronunciation and live leaderboard bar.
-- [ ] Build `Podium.tsx` with Top 3 stage, coin reward calculation, and wrong-answer review modal.
+- [x] Build `Home.tsx` (PIN input + Create Room modal) and `Lobby.tsx` (3D waiting room).
+- [x] Build `RaceHUD.tsx` with Web Speech API auto-pronunciation and live leaderboard bar.
+- [x] Build `Podium.tsx` with Top 3 stage, coin reward calculation, and wrong-answer review modal.

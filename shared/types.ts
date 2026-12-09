@@ -146,6 +146,8 @@ export interface PlayerSyncPayload {
   lane: Lane;
   score: number;
   combo: number;
+  /** 0..1 race progress, drives the live HUD leaderboard. */
+  progress: number;
 }
 
 export interface OpponentSyncPayload {
@@ -153,6 +155,8 @@ export interface OpponentSyncPayload {
   lane: Lane;
   score: number;
   combo: number;
+  /** 0..1 race progress, drives the live HUD leaderboard. */
+  progress: number;
 }
 
 export interface GameOverPayload {

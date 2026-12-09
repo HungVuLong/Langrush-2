@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { TouchEvent } from 'react';
 
 import {
@@ -8,17 +9,27 @@ import {
   MAX_SPEED,
   STUN_MS,
   SWIPE_THRESHOLD,
-  laneColor,
   laneFromIndex,
   laneIndex,
   type LaneIndex,
 } from '../game/constants';
+import { useSpeech } from '../hooks/useSpeech';
+import { socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 import { AnswerGates } from './AnswerGates';
 import { PlayerPet } from './PlayerPet';
+import { RaceHUD, type LeaderboardEntry } from './RaceHUD';
 import { Track } from './Track';
 
-export function RaceScene() {
+interface RaceSceneProps {
+  pin: string;
+}
+
+type StoreSnapshot = ReturnType<typeof useGameStore.getState>;
+
+export function RaceScene({ pin }: RaceSceneProps) {
+  const navigate = useNavigate();
+
   const questions = useGameStore((state) => state.questions);
   const questionIndex = useGameStore((state) => state.questionIndex);
   const lane = useGameStore((state) => state.lane);
@@ -26,40 +37,101 @@ export function RaceScene() {
   const combo = useGameStore((state) => state.combo);
   const phase = useGameStore((state) => state.phase);
   const petId = useGameStore((state) => state.petId);
+  const nickname = useGameStore((state) => state.nickname);
+  const playerId = useGameStore((state) => state.playerId);
+  const room = useGameStore((state) => state.room);
+  const opponents = useGameStore((state) => state.opponents);
 
   const [stunned, setStunned] = useState(false);
   const stunnedRef = useRef(false);
   const stunTimer = useRef<number | null>(null);
+  const finishedRef = useRef(false);
   const speedRef = useRef(BASE_SPEED);
   const touchStartX = useRef<number | null>(null);
+  const speech = useSpeech();
 
+  const total = questions.length;
   const currentQuestion = questions[questionIndex];
-  const progress =
-    questions.length === 0
+  const myProgress =
+    total === 0
       ? 0
-      : Math.min(
-          100,
-          Math.round(
-            ((questionIndex + (phase === 'finished' ? 1 : 0)) /
-              questions.length) *
-              100,
-          ),
-        );
+      : Math.min(1, (questionIndex + (phase === 'finished' ? 1 : 0)) / total);
 
-  const move = useCallback((direction: -1 | 1) => {
-    if (stunnedRef.current) {
+  const emitSync = useCallback(
+    (state: StoreSnapshot, progress: number) => {
+      if (!state.room) {
+        return;
+      }
+
+      socket.emit('player_sync', {
+        pin,
+        lane: state.lane,
+        score: state.score,
+        combo: state.combo,
+        progress,
+      });
+    },
+    [pin],
+  );
+
+  const finishRace = useCallback(() => {
+    if (finishedRef.current) {
       return;
     }
+
+    finishedRef.current = true;
 
     const state = useGameStore.getState();
-    const next = laneIndex(state.lane) + direction;
+    state.setPhase('finished');
 
-    if (next < 0 || next > 2) {
+    if (state.room) {
+      // The server waits for every connected racer, then broadcasts the podium.
+      socket.emit('game_over', {
+        pin,
+        score: state.score,
+        correct: state.correctCount,
+        wrong: state.wrongCount,
+        wrongQuestionIds: state.wrongQuestionIds,
+      });
       return;
     }
 
-    state.setLane(laneFromIndex(next));
-  }, []);
+    // Practice fallback: build a one-player podium locally.
+    state.setPodium([
+      {
+        playerId: state.playerId ?? 'solo',
+        nickname: state.nickname || 'Bạn',
+        petId: state.petId,
+        score: state.score,
+        rank: 1,
+      },
+    ]);
+    navigate(`/podium/${pin}`);
+  }, [navigate, pin]);
+
+  const move = useCallback(
+    (direction: -1 | 1) => {
+      if (stunnedRef.current) {
+        return;
+      }
+
+      const state = useGameStore.getState();
+      const next = laneIndex(state.lane) + direction;
+
+      if (next < 0 || next > 2) {
+        return;
+      }
+
+      state.setLane(laneFromIndex(next));
+
+      const updated = useGameStore.getState();
+      emitSync(
+        updated,
+        updated.questionIndex / Math.max(1, updated.questions.length),
+      );
+    },
+    [emitSync],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -93,56 +165,82 @@ export function RaceScene() {
     [],
   );
 
-  const handleAnswered = useCallback((answerIndex: LaneIndex) => {
-    const state = useGameStore.getState();
-    const question = state.questions[state.questionIndex];
-
-    if (!question) {
+  // Auto-pronounce each new question in English.
+  useEffect(() => {
+    if (!currentQuestion) {
       return;
     }
 
-    if (answerIndex === question.correctIndex) {
-      const nextCombo = state.combo + 1;
-      state.setCombo(nextCombo);
-      state.addScore(100 * nextCombo);
-      speedRef.current = Math.min(MAX_SPEED, speedRef.current * BOOST_FACTOR);
-    } else {
-      state.setCombo(0);
-      stunnedRef.current = true;
-      setStunned(true);
+    speech.speak(currentQuestion.audioText ?? currentQuestion.promptText);
+  }, [currentQuestion, speech.speak]);
 
-      if (stunTimer.current !== null) {
-        window.clearTimeout(stunTimer.current);
+  const handleAnswered = useCallback(
+    (answerIndex: LaneIndex) => {
+      const state = useGameStore.getState();
+      const question = state.questions[state.questionIndex];
+
+      if (!question) {
+        return;
       }
 
-      stunTimer.current = window.setTimeout(() => {
-        stunnedRef.current = false;
-        setStunned(false);
-        stunTimer.current = null;
-      }, STUN_MS);
+      const correct = answerIndex === question.correctIndex;
+      state.recordAnswer(question.id, correct);
+
+      if (correct) {
+        speedRef.current = Math.min(MAX_SPEED, speedRef.current * BOOST_FACTOR);
+      } else {
+        stunnedRef.current = true;
+        setStunned(true);
+
+        if (stunTimer.current !== null) {
+          window.clearTimeout(stunTimer.current);
+        }
+
+        stunTimer.current = window.setTimeout(() => {
+          stunnedRef.current = false;
+          setStunned(false);
+          stunTimer.current = null;
+        }, STUN_MS);
+      }
+
+      const updated = useGameStore.getState();
+      const nextIndex = updated.questionIndex + 1;
+      const finished = nextIndex >= updated.questions.length;
+
+      emitSync(
+        updated,
+        finished ? 1 : nextIndex / Math.max(1, updated.questions.length),
+      );
+
+      if (finished) {
+        finishRace();
+      } else {
+        updated.setQuestionIndex(nextIndex);
+      }
+    },
+    [emitSync, finishRace],
+  );
+
+  const handleExit = useCallback(() => {
+    if (!window.confirm('Thoát phòng đua? Kết quả hiện tại sẽ được ghi nhận.')) {
+      return;
     }
 
-    const nextIndex = state.questionIndex + 1;
+    const state = useGameStore.getState();
 
-    if (nextIndex >= state.questions.length) {
-      state.setPhase('finished');
-    } else {
-      state.setQuestionIndex(nextIndex);
-    }
-  }, []);
-
-  const handleRestart = useCallback(() => {
-    speedRef.current = BASE_SPEED;
-    stunnedRef.current = false;
-    setStunned(false);
-
-    if (stunTimer.current !== null) {
-      window.clearTimeout(stunTimer.current);
-      stunTimer.current = null;
+    if (state.room) {
+      socket.emit('game_over', {
+        pin,
+        score: state.score,
+        correct: state.correctCount,
+        wrong: state.wrongCount,
+        wrongQuestionIds: state.wrongQuestionIds,
+      });
     }
 
-    useGameStore.getState().startRace();
-  }, []);
+    state.reset();
+    navigate('/');
+  }, [navigate, pin]);
 
   const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     touchStartX.current = event.touches[0]?.clientX ?? null;
@@ -167,6 +265,38 @@ export function RaceScene() {
     move(delta < 0 ? -1 : 1);
   };
 
+  const leaderboard = useMemo<LeaderboardEntry[]>(() => {
+    const self: LeaderboardEntry = {
+      id: 'self',
+      nickname: nickname || 'Bạn',
+      petId,
+      score,
+      progress: myProgress,
+      isSelf: true,
+    };
+
+    const others = (room?.players ?? [])
+      .filter((player) => player.id !== playerId)
+      .map((player) => {
+        const synced = opponents[player.id];
+        return {
+          id: player.id,
+          nickname: player.nickname,
+          petId: player.petId,
+          score: Math.max(player.score, synced?.score ?? 0),
+          progress: Math.max(player.progress, synced?.progress ?? 0),
+          isSelf: false,
+        };
+      });
+
+    return [self, ...others].sort(
+      (a, b) =>
+        b.progress - a.progress ||
+        b.score - a.score ||
+        a.nickname.localeCompare(b.nickname),
+    );
+  }, [nickname, petId, score, myProgress, room, opponents, playerId]);
+
   return (
     <div
       className="relative h-full w-full touch-none select-none overflow-hidden bg-sky-200"
@@ -177,8 +307,7 @@ export function RaceScene() {
         dpr={[1, 2]}
         camera={{ position: [0, 4.8, 9], fov: 60 }}
         onCreated={({ camera }) => {
-          // Look ahead down the track instead of at the player's feet so the
-          // gates are visible in the middle of the screen (not behind the HUD).
+          // Look ahead down the track so gates sit mid-screen, below the HUD.
           camera.lookAt(0, 1.5, -20);
         }}
       >
@@ -201,45 +330,25 @@ export function RaceScene() {
         )}
       </Canvas>
 
-      {/* Temporary HUD: Phase 4 replaces this with RaceHUD. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="rounded-full bg-white/90 px-4 py-2 text-sm font-extrabold text-amber-600 shadow">
-            ⭐ {score}
-          </div>
-          <div className="rounded-full bg-white/90 px-4 py-2 text-sm font-extrabold text-orange-600 shadow">
-            🔥 Combo x{combo}
-          </div>
-        </div>
-
-        <div className="mx-auto w-full max-w-xl rounded-3xl bg-white/90 p-4 text-center shadow-xl backdrop-blur">
-          <p className="text-base font-extrabold text-slate-800 sm:text-lg">
-            {currentQuestion?.promptText ??
-              (phase === 'finished' ? 'Hoàn thành!' : 'Sẵn sàng...')}
-          </p>
-
-          {currentQuestion && (
-            <div className="mt-2 flex flex-wrap justify-center gap-2">
-              {currentQuestion.options.map((option, index) => (
-                <span
-                  key={`${option}-${index}`}
-                  className="rounded-full px-3 py-1 text-xs font-bold text-white sm:text-sm"
-                  style={{ backgroundColor: laneColor(index) }}
-                >
-                  {option}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-            <div
-              className="h-full rounded-full bg-sky-500 transition-all duration-300"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        </div>
-      </div>
+      <RaceHUD
+        question={phase === 'racing' ? currentQuestion ?? null : null}
+        questionIndex={questionIndex}
+        totalQuestions={total}
+        progress={Math.round(myProgress * 100)}
+        score={score}
+        combo={combo}
+        leaderboard={leaderboard}
+        speaking={speech.speaking}
+        speechEnabled={speech.enabled}
+        speechSupported={speech.supported}
+        onSpeak={() => {
+          if (currentQuestion) {
+            speech.speak(currentQuestion.audioText ?? currentQuestion.promptText);
+          }
+        }}
+        onToggleSpeech={speech.toggle}
+        onExit={handleExit}
+      />
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center p-4">
         <p className="rounded-full bg-slate-900/60 px-4 py-2 text-xs font-semibold text-white sm:text-sm">
@@ -254,15 +363,21 @@ export function RaceScene() {
       )}
 
       {phase === 'finished' && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-slate-900/70 p-6 text-center text-white">
-          <h2 className="text-3xl font-black">🏁 Hoàn thành!</h2>
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-slate-900/70 p-6 text-center text-white">
+          <h2 className="text-3xl font-black">🏁 Về đích!</h2>
           <p className="text-lg font-semibold">Tổng điểm: {score}</p>
+          <p className="animate-pulse text-sm font-semibold text-sky-200">
+            Đang chờ các tay đua khác...
+          </p>
           <button
             type="button"
-            onClick={handleRestart}
-            className="rounded-full bg-sky-500 px-8 py-3 text-lg font-extrabold text-white shadow-lg transition hover:bg-sky-400 active:scale-95"
+            onClick={() => {
+              useGameStore.getState().reset();
+              navigate('/');
+            }}
+            className="rounded-full bg-white/15 px-6 py-2 text-sm font-bold text-white transition hover:bg-white/25"
           >
-            Đua lại
+            Về trang chủ
           </button>
         </div>
       )}

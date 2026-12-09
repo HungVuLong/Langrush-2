@@ -180,6 +180,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
         lane: payload.lane,
         score: payload.score,
         combo: payload.combo,
+        progress: payload.progress,
       });
 
       if (!updated) {
@@ -192,6 +193,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
         lane: updated.player.lane,
         score: updated.player.score,
         combo: updated.player.combo,
+        progress: updated.player.progress,
       });
     });
 
