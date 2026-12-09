@@ -17,6 +17,8 @@ LangRush is a lightweight 3D multiplayer language-racing web game designed for P
 2. **In-Memory Game Loop:** Active race rooms and player lane positions MUST live in server RAM (`Map<string, RoomState>`). Only write `match_histories` to PostgreSQL on `game_over`.
 3. **3D Performance:** Use basic Three.js geometries (`BoxGeometry`, `SphereGeometry`, `CylinderGeometry`) for low-poly characters and gates. DO NOT request external `.glb` files unless explicitly provided.
 4. **No Over-Engineering:** No user authentication/JWT, no complex physics engines (use simple Z-axis distance collision checks).
+5. **Server-Authoritative Scoring:** Never accept raw score increments from the client. Client emits `submit_answer { pin, questionId, chosenIndex }`, and Server calculates points.
+6. **Child-Accessible Controls:** Every lane-switching interaction MUST support Keyboard, Touch Swipe, AND Direct 3D Lane Click/Tap.
 
 ## 4. Workflow Execution Protocol
 - Before writing code, always read `docs/requirements.md` and `docs/tasks.md`.

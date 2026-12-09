@@ -24,3 +24,30 @@
 - `start_game` `{ pin }` -> broadcasts `game_started` `{ questions }`
 - `player_sync` `{ pin, lane, score, combo }` -> broadcasts `opponent_sync`
 - `game_over` -> saves to DB & broadcasts `game_over` `{ podium }`
+
+## 4. Real-World & Classroom Edge Cases (BẮT BUỘC XỬ LÝ)
+
+### A. Kết nối mạng & Sự cố lớp học (Resilience)
+1. **Rớt mạng / F5 tải lại trang giữa chừng (Auto-Reconnect):**
+   - Lưu `{ pin, playerId, nickname, petId }` vào `sessionStorage` ngay khi vào phòng.
+   - Nếu học sinh vô tình bấm F5 hoặc mất Wi-Fi 3–5 giây, Client tự động gửi sự kiện `rejoin_room` để khôi phục đúng điểm số, vị trí câu hỏi hiện tại và tiếp tục chạy mà không bị văng ra trang chủ.
+2. **Chủ phòng (Giáo viên) mất kết nối:**
+   - Nếu Host disconnect khi đang ở Lobby, Server không hủy phòng ngay mà giữ phòng trong 60 giây hoặc tự động chuyển quyền Host (`isHost: true`) cho người chơi tiếp theo trong danh sách.
+3. **Chống trùng tên & Từ ngữ không phù hợp:**
+   - Nếu học sinh nhập trùng tên đã có trong phòng, Server tự động thêm số thứ tự (VD: `Mèo Con` -> `Mèo Con (2)`).
+   - Bộ lọc từ cấm cơ bản (profanity filter tiếng Việt & tiếng Anh) ở Server khi nhận `nickname`.
+
+### B. Trải nghiệm thiết bị & Tương tác trẻ em (Child-Friendly UX)
+4. **Đa thiết bị (Chuột, Phím, Cảm ứng iPad/Điện thoại):**
+   - Hỗ trợ đồng thời 3 cách điều khiển: Phím mũi tên `ArrowLeft`/`ArrowRight` (hoặc `A`/`D`), Vuốt màn hình (`onTouchStart`/`onTouchEnd` với ngưỡng vuốt > 30px), và **Click/Chạm trực tiếp vào 1 trong 3 làn đường** trên màn hình (cực kỳ quan trọng cho học sinh lớp 1–2 dùng chuột hoặc màn hình cảm ứng).
+5. **Chống bấm nhầm liên tục (Input Debounce & Lane Lock):**
+   - Khi nhân vật đang chuyển làn (animation kéo dài ~150ms), khóa nhận lệnh chuyển tiếp theo hoặc xếp hàng (queue) tối đa 1 lệnh để tránh trẻ bấm loạn xạ làm nhân vật nhảy quá lố sang làn ngoài cùng.
+6. **Xử lý TTS (Giọng đọc) trên trình duyệt Safari/iOS & Chrome:**
+   - Trình duyệt chặn tự động phát âm thanh nếu chưa có tương tác người dùng. Kích hoạt `speechSynthesis.speak("")` (một chuỗi rỗng) ngay khi học sinh bấm nút **"VÀO ĐUA NGAY"** để mở khóa Audio Context cho toàn bộ ván đua sau đó.
+   - Có fallback hiển thị rõ chữ to nếu thiết bị không hỗ trợ gói giọng đọc ngôn ngữ đó.
+
+### C. Cân bằng Gameplay & Công bằng (Fairness)
+7. **Giới hạn thời gian tối đa của ván đua (Hard Match Timeout):**
+   - Ngoài điều kiện hoàn thành hết N câu hỏi, đặt bộ đếm tổng thời gian trận (VD: tối đa 90 giây). Tránh trường hợp 1 học sinh treo máy làm cả lớp phải chờ mãi không sang được màn hình Bục Vinh Quang.
+8. **Chống gian lận & Xác thực điểm phía Server:**
+   - Client gửi `{ questionId, chosenIndex, reactionTimeMs }` lên Server khi qua cổng. Server đối chiếu `correctIndex` và tính điểm + thưởng tốc độ (Speed Bonus: +0 đến +50 điểm tùy độ nhanh) thay vì tin tưởng tuyệt đối con số `score` từ Client gửi lên.

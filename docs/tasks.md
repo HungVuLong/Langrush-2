@@ -20,3 +20,11 @@
 - [x] Build `Home.tsx` (PIN input + Create Room modal) and `Lobby.tsx` (3D waiting room).
 - [x] Build `RaceHUD.tsx` with Web Speech API auto-pronunciation and live leaderboard bar.
 - [x] Build `Podium.tsx` with Top 3 stage, coin reward calculation, and wrong-answer review modal.
+
+## Phase 5: Real-World Hardening & Classroom Readiness
+- [ ] **Session Reconnect:** Save player session in `sessionStorage` and implement `rejoin_room` socket handler on Express server to restore score/progress after accidental refresh.
+- [ ] **Server-Side Score Validation:** Update `submit_answer` socket event so the server validates `correctIndex`, calculates speed bonus, and prevents client-side score tampering.
+- [ ] **Multi-Input Controls:** Add tap/click-on-lane raycasting (in R3F) and touch swipe gestures alongside keyboard controls for Grade 1-2 tablet/mouse users.
+- [ ] **Audio Unlock & Fallback:** Trigger silent `speechSynthesis` unlock on the Home screen "Join" button click; add visual fallback badge if TTS voice is unavailable.
+- [ ] **Match Hard-Timeout & Host Migration:** Add a 90-second server-side room timer to force `game_over` if a player goes AFK, plus automatic host transfer if the creator disconnects in Lobby.
+- [ ] **Nickname Sanitizer:** Add duplicate suffix numbering (`Name (2)`) and basic VN/EN profanity filtering in `RoomManager.ts`.
