@@ -11,7 +11,9 @@ import { DEFAULT_PET } from '../game/pets';
 import { fetchQuestionSets } from '../lib/api';
 import { errorMessage } from '../lib/messages';
 import { randomNickname } from '../lib/nickname';
+import { clearSession } from '../lib/session';
 import { emitWithAck, ensureSocketConnected, socket } from '../lib/socket';
+import { unlockSpeech } from '../lib/speech';
 import { useGameStore } from '../store/useGameStore';
 
 const GRADES: { id: GradeLevel; label: string; hint: string }[] = [
@@ -27,6 +29,7 @@ export function HomePage() {
   const [modalOpen, setModalOpen] = useState(false);
 
   const prepareIdentity = () => {
+    clearSession();
     const state = useGameStore.getState();
     state.resetRace();
     state.setRoom(null);
@@ -38,6 +41,8 @@ export function HomePage() {
   };
 
   const handleJoin = () => {
+    unlockSpeech();
+
     if (!/^\d{4}$/.test(pin)) {
       setPinError('Nhập đủ 4 chữ số của mã phòng nhé.');
       return;
@@ -198,6 +203,8 @@ function CreateRoomModal({ onClose, onCreated }: CreateRoomModalProps) {
   }, [gradeLevel]);
 
   const handleCreate = async () => {
+    unlockSpeech();
+
     if (!selectedSetId || creating) {
       return;
     }

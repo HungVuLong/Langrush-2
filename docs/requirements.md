@@ -22,8 +22,10 @@
 - `create_room` -> returns `{ pin }`
 - `join_room` `{ pin, nickname, petId }` -> broadcasts `room_updated`
 - `start_game` `{ pin }` -> broadcasts `game_started` `{ questions }`
-- `player_sync` `{ pin, lane, score, combo }` -> broadcasts `opponent_sync`
-- `game_over` -> saves to DB & broadcasts `game_over` `{ podium }`
+- `player_sync` `{ pin, lane, progress, questionIndex? }` -> broadcasts `opponent_sync` (Server giữ điểm, Client không gửi `score`/`combo`)
+- `submit_answer` `{ pin, questionId, chosenIndex, reactionTimeMs }` -> Server đối chiếu đáp án, tính `score`/`combo`/speed bonus và trả ack
+- `rejoin_room` `{ pin, playerId, nickname?, petId? }` -> khôi phục `PlayerSessionState`, `RoomStateDTO`, danh sách câu hỏi / podium
+- `game_over` -> saves to DB & broadcasts `game_over` `{ podium, matchId }`
 
 ## 4. Real-World & Classroom Edge Cases (BẮT BUỘC XỬ LÝ)
 

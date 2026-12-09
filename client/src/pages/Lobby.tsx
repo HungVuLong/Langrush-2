@@ -7,6 +7,7 @@ import { PetStage } from '../components/PetStage';
 import { DEFAULT_PET, PETS } from '../game/pets';
 import { errorMessage } from '../lib/messages';
 import { normalizeNickname, randomNickname } from '../lib/nickname';
+import { clearSession, loadSession, saveSession } from '../lib/session';
 import { emitWithAck, ensureSocketConnected, socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 
@@ -20,6 +21,7 @@ export function LobbyPage() {
   const nickname = useGameStore((state) => state.nickname);
   const petId = useGameStore((state) => state.petId);
   const connection = useGameStore((state) => state.connection);
+  const restoring = useGameStore((state) => state.restoring);
 
   const [nameDraft, setNameDraft] = useState(nickname);
   const [selectedPet, setSelectedPet] = useState(petId || DEFAULT_PET.id);
@@ -75,7 +77,24 @@ export function LobbyPage() {
           return false;
         }
 
-        useGameStore.getState().setIdentity({ nickname: normalized, petId: pet });
+        const finalName = response.nickname ?? normalized;
+        const finalPlayerId = response.playerId ?? null;
+
+        useGameStore.getState().setIdentity({
+          playerId: finalPlayerId,
+          nickname: finalName,
+          petId: pet,
+        });
+
+        if (finalPlayerId) {
+          saveSession({
+            pin,
+            playerId: finalPlayerId,
+            nickname: finalName,
+            petId: pet,
+          });
+        }
+
         setJoinError(null);
         return true;
       } catch (caught) {
@@ -93,6 +112,18 @@ export function LobbyPage() {
   // Auto-join on entry (and re-join after a reconnect) with zero typing.
   useEffect(() => {
     if (!/^\d{4}$/.test(pin)) {
+      return;
+    }
+
+    // SocketBridge is restoring this player from sessionStorage; let
+    // `rejoin_room` finish so we do not create a duplicate player.
+    if (restoring) {
+      return;
+    }
+
+    const session = loadSession();
+
+    if (session && session.pin === pin) {
       return;
     }
 
@@ -114,7 +145,7 @@ export function LobbyPage() {
     lastAutoJoin.current = joinKey;
     state.setPhase('lobby');
     void join(name, pet);
-  }, [pin, connection, join]);
+  }, [pin, connection, join, restoring]);
 
   const stagePlayers = useMemo<PlayerState[]>(() => {
     if (room && room.players.length > 0) {
@@ -178,6 +209,7 @@ export function LobbyPage() {
   };
 
   const handleLeave = () => {
+    clearSession();
     useGameStore.getState().reset();
     // Dropping the socket removes this player from the in-memory room.
     socket.disconnect();

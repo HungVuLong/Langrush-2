@@ -18,6 +18,8 @@ export const GATE_COLLISION_Z = 0.8;
 
 export const STUN_MS = 1000;
 export const SWIPE_THRESHOLD = 30;
+/** Lane-change animation lock so rapid taps queue at most one step. */
+export const LANE_LOCK_MS = 150;
 
 export function laneIndex(lane: Lane): LaneIndex {
   if (lane === 'left') {

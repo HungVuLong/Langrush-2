@@ -1,9 +1,27 @@
 import { create } from 'zustand';
 
-import type { Lane, PlayerState, PodiumEntry, QuestionDTO, RoomStateDTO } from '@langrush/shared';
+import type {
+  Lane,
+  PlayerSessionState,
+  PlayerState,
+  PodiumEntry,
+  QuestionDTO,
+  RoomStateDTO,
+  RoomStatus,
+  SubmitAnswerResponse,
+} from '@langrush/shared';
 
 export type GamePhase = 'home' | 'lobby' | 'racing' | 'finished';
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
+
+interface HydratePayload {
+  player: PlayerSessionState;
+  room: RoomStateDTO;
+  questions: QuestionDTO[];
+  status: RoomStatus;
+  podium?: PodiumEntry[];
+  matchId?: string;
+}
 
 interface RaceState {
   questions: QuestionDTO[];
@@ -20,6 +38,8 @@ interface RaceState {
 interface GameState extends RaceState {
   connection: ConnectionStatus;
   phase: GamePhase;
+  /** True while a stored session is being restored after refresh/reconnect. */
+  restoring: boolean;
   playerId: string | null;
   nickname: string;
   petId: string;
@@ -29,6 +49,7 @@ interface GameState extends RaceState {
 
   setConnection: (status: ConnectionStatus) => void;
   setPhase: (phase: GamePhase) => void;
+  setRestoring: (restoring: boolean) => void;
   setIdentity: (identity: {
     playerId?: string | null;
     nickname?: string;
@@ -39,6 +60,8 @@ interface GameState extends RaceState {
   setQuestionIndex: (index: number) => void;
   setLane: (lane: Lane) => void;
   recordAnswer: (questionId: string, correct: boolean) => void;
+  applyAnswerResult: (result: SubmitAnswerResponse) => void;
+  hydrateSession: (payload: HydratePayload) => void;
   syncOpponent: (player: PlayerState) => void;
   removeOpponent: (playerId: string) => void;
   setPodium: (podium: PodiumEntry[], matchId?: string) => void;
@@ -62,6 +85,7 @@ const initialRaceState: RaceState = {
 const initialGameState = {
   connection: 'disconnected' as ConnectionStatus,
   phase: 'home' as GamePhase,
+  restoring: false,
   playerId: null,
   nickname: '',
   petId: '',
@@ -77,6 +101,8 @@ export const useGameStore = create<GameState>((set) => ({
   setConnection: (connection) => set({ connection }),
 
   setPhase: (phase) => set({ phase }),
+
+  setRestoring: (restoring) => set({ restoring }),
 
   setIdentity: (identity) =>
     set((state) => ({
@@ -113,6 +139,53 @@ export const useGameStore = create<GameState>((set) => ({
           ? state.wrongQuestionIds
           : [...state.wrongQuestionIds, questionId],
       };
+    }),
+
+  applyAnswerResult: (result) =>
+    set((state) => {
+      if (!result.ok) {
+        return state;
+      }
+
+      return {
+        score: result.score ?? state.score,
+        combo: result.combo ?? state.combo,
+        correctCount: result.correctCount ?? state.correctCount,
+        wrongCount: result.wrongCount ?? state.wrongCount,
+        wrongQuestionIds: result.wrongQuestionIds ?? state.wrongQuestionIds,
+        questionIndex: result.questionIndex ?? state.questionIndex,
+      };
+    }),
+
+  hydrateSession: ({ player, room, questions, status, podium, matchId }) =>
+    set({
+      restoring: false,
+      playerId: player.id,
+      nickname: player.nickname,
+      petId: player.petId,
+      room,
+      questions: status === 'lobby' ? [] : questions,
+      questionIndex:
+        status === 'lobby'
+          ? 0
+          : Math.min(player.questionIndex, questions.length),
+      lane: player.lane,
+      score: player.score,
+      combo: player.combo,
+      correctCount: player.correct,
+      wrongCount: player.wrong,
+      wrongQuestionIds: player.wrongQuestionIds,
+      opponents: {},
+      podium: podium ?? [],
+      matchId: matchId ?? null,
+      phase:
+        status === 'finished'
+          ? 'finished'
+          : status === 'lobby'
+            ? 'lobby'
+            : player.finished
+              ? 'finished'
+              : 'racing',
     }),
 
   syncOpponent: (player) =>

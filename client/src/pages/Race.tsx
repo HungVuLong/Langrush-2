@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { RaceScene } from '../components/RaceScene';
+import { clearSession } from '../lib/session';
 import { socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 
@@ -10,6 +11,7 @@ export function RacePage() {
   const { pin } = useParams<{ pin: string }>();
   const questions = useGameStore((state) => state.questions);
   const room = useGameStore((state) => state.room);
+  const restoring = useGameStore((state) => state.restoring);
 
   if (!pin || !/^\d{4}$/.test(pin)) {
     return (
@@ -23,6 +25,17 @@ export function RacePage() {
             navigate('/');
           }}
         />
+      </Centered>
+    );
+  }
+
+  if (restoring) {
+    return (
+      <Centered>
+        <p className="animate-pulse text-4xl">🔄</p>
+        <p className="mt-2 text-sm font-bold text-slate-600">
+          Đang khôi phục trận đua của bạn...
+        </p>
       </Centered>
     );
   }
@@ -50,6 +63,7 @@ export function RacePage() {
           <button
             type="button"
             onClick={() => {
+              clearSession();
               useGameStore.getState().reset();
               socket.disconnect();
               socket.connect();

@@ -24,6 +24,7 @@ interface RaceHUDProps {
   speaking: boolean;
   speechEnabled: boolean;
   speechSupported: boolean;
+  voiceAvailable: boolean;
   onSpeak: () => void;
   onToggleSpeech: () => void;
   onExit: () => void;
@@ -40,6 +41,7 @@ export function RaceHUD({
   speaking,
   speechEnabled,
   speechSupported,
+  voiceAvailable,
   onSpeak,
   onToggleSpeech,
   onExit,
@@ -63,7 +65,7 @@ export function RaceHUD({
           <div className="rounded-full bg-white/95 px-4 py-2 text-sm font-extrabold text-orange-600 shadow sm:text-base">
             🔥 x{combo}
           </div>
-          {speechSupported && (
+          {speechSupported && voiceAvailable && (
             <button
               type="button"
               onClick={onToggleSpeech}
@@ -82,7 +84,7 @@ export function RaceHUD({
           <p className="text-base font-extrabold text-slate-800 sm:text-xl">
             {question?.promptText ?? 'Sẵn sàng...'}
           </p>
-          {question && speechSupported && (
+          {question && speechSupported && voiceAvailable && (
             <button
               type="button"
               onClick={onSpeak}
@@ -124,6 +126,13 @@ export function RaceHUD({
             />
           </div>
         </div>
+
+        {(!speechSupported || !voiceAvailable) && question && (
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-700">
+            🔇 Thiết bị chưa có giọng đọc tiếng Anh — câu hỏi hiển thị to trên
+            màn hình.
+          </p>
+        )}
       </div>
 
       {leaderboard.length > 0 && (

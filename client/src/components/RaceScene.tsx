@@ -3,18 +3,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { TouchEvent } from 'react';
 
+import type { SubmitAnswerResponse } from '@langrush/shared';
+
 import {
   BASE_SPEED,
   BOOST_FACTOR,
+  LANE_LOCK_MS,
   MAX_SPEED,
   STUN_MS,
   SWIPE_THRESHOLD,
   laneFromIndex,
   laneIndex,
+  laneX,
   type LaneIndex,
 } from '../game/constants';
 import { useSpeech } from '../hooks/useSpeech';
-import { socket } from '../lib/socket';
+import { clearSession } from '../lib/session';
+import { emitWithAck, socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 import { AnswerGates } from './AnswerGates';
 import { PlayerPet } from './PlayerPet';
@@ -48,6 +53,10 @@ export function RaceScene({ pin }: RaceSceneProps) {
   const finishedRef = useRef(false);
   const speedRef = useRef(BASE_SPEED);
   const touchStartX = useRef<number | null>(null);
+  const questionStartedAt = useRef(0);
+  const answerInFlight = useRef(false);
+  const laneLockRef = useRef(false);
+  const laneLockTimer = useRef<number | null>(null);
   const speech = useSpeech();
 
   const total = questions.length;
@@ -66,9 +75,8 @@ export function RaceScene({ pin }: RaceSceneProps) {
       socket.emit('player_sync', {
         pin,
         lane: state.lane,
-        score: state.score,
-        combo: state.combo,
         progress,
+        questionIndex: state.questionIndex,
       });
     },
     [pin],
@@ -86,13 +94,8 @@ export function RaceScene({ pin }: RaceSceneProps) {
 
     if (state.room) {
       // The server waits for every connected racer, then broadcasts the podium.
-      socket.emit('game_over', {
-        pin,
-        score: state.score,
-        correct: state.correctCount,
-        wrong: state.wrongCount,
-        wrongQuestionIds: state.wrongQuestionIds,
-      });
+      // Score/correct/wrong are read from the server-side answer log.
+      socket.emit('game_over', { pin });
       return;
     }
 
@@ -109,20 +112,30 @@ export function RaceScene({ pin }: RaceSceneProps) {
     navigate(`/podium/${pin}`);
   }, [navigate, pin]);
 
-  const move = useCallback(
-    (direction: -1 | 1) => {
-      if (stunnedRef.current) {
-        return;
-      }
+  const triggerStun = useCallback(() => {
+    stunnedRef.current = true;
+    setStunned(true);
 
+    if (stunTimer.current !== null) {
+      window.clearTimeout(stunTimer.current);
+    }
+
+    stunTimer.current = window.setTimeout(() => {
+      stunnedRef.current = false;
+      setStunned(false);
+      stunTimer.current = null;
+    }, STUN_MS);
+  }, []);
+
+  const changeLane = useCallback(
+    (target: LaneIndex) => {
       const state = useGameStore.getState();
-      const next = laneIndex(state.lane) + direction;
 
-      if (next < 0 || next > 2) {
+      if (stunnedRef.current || laneIndex(state.lane) === target) {
         return;
       }
 
-      state.setLane(laneFromIndex(next));
+      state.setLane(laneFromIndex(target));
 
       const updated = useGameStore.getState();
       emitSync(
@@ -131,6 +144,45 @@ export function RaceScene({ pin }: RaceSceneProps) {
       );
     },
     [emitSync],
+  );
+
+  /** 150 ms lane lock so excited taps cannot skip across the whole track. */
+  const beginLaneChange = useCallback(
+    (target: LaneIndex) => {
+      if (laneLockRef.current || stunnedRef.current) {
+        return;
+      }
+
+      laneLockRef.current = true;
+      changeLane(target);
+
+      laneLockTimer.current = window.setTimeout(() => {
+        laneLockRef.current = false;
+        laneLockTimer.current = null;
+      }, LANE_LOCK_MS);
+    },
+    [changeLane],
+  );
+
+  const move = useCallback(
+    (direction: -1 | 1) => {
+      const state = useGameStore.getState();
+      const next = laneIndex(state.lane) + direction;
+
+      if (next < 0 || next > 2) {
+        return;
+      }
+
+      beginLaneChange(next as LaneIndex);
+    },
+    [beginLaneChange],
+  );
+
+  const handleLaneTap = useCallback(
+    (index: LaneIndex) => {
+      beginLaneChange(index);
+    },
+    [beginLaneChange],
   );
 
   useEffect(() => {
@@ -161,9 +213,27 @@ export function RaceScene({ pin }: RaceSceneProps) {
       if (stunTimer.current !== null) {
         window.clearTimeout(stunTimer.current);
       }
+
+      if (laneLockTimer.current !== null) {
+        window.clearTimeout(laneLockTimer.current);
+      }
     },
     [],
   );
+
+  // Restart the reaction timer whenever a new question reaches the gates.
+  useEffect(() => {
+    questionStartedAt.current = performance.now();
+    answerInFlight.current = false;
+  }, [currentQuestion?.id]);
+
+  // A rejoin can land after the last answer but before `game_over` was sent
+  // (or before the refresh completed). Finish immediately in that case.
+  useEffect(() => {
+    if (phase === 'racing' && total > 0 && questionIndex >= total) {
+      finishRace();
+    }
+  }, [finishRace, phase, questionIndex, total]);
 
   // Auto-pronounce each new question in English.
   useEffect(() => {
@@ -179,46 +249,79 @@ export function RaceScene({ pin }: RaceSceneProps) {
       const state = useGameStore.getState();
       const question = state.questions[state.questionIndex];
 
-      if (!question) {
+      if (!question || answerInFlight.current) {
         return;
       }
 
-      const correct = answerIndex === question.correctIndex;
-      state.recordAnswer(question.id, correct);
-
-      if (correct) {
-        speedRef.current = Math.min(MAX_SPEED, speedRef.current * BOOST_FACTOR);
-      } else {
-        stunnedRef.current = true;
-        setStunned(true);
-
-        if (stunTimer.current !== null) {
-          window.clearTimeout(stunTimer.current);
-        }
-
-        stunTimer.current = window.setTimeout(() => {
-          stunnedRef.current = false;
-          setStunned(false);
-          stunTimer.current = null;
-        }, STUN_MS);
-      }
-
-      const updated = useGameStore.getState();
-      const nextIndex = updated.questionIndex + 1;
-      const finished = nextIndex >= updated.questions.length;
-
-      emitSync(
-        updated,
-        finished ? 1 : nextIndex / Math.max(1, updated.questions.length),
+      answerInFlight.current = true;
+      const reactionTimeMs = Math.max(
+        0,
+        performance.now() - questionStartedAt.current,
       );
 
-      if (finished) {
-        finishRace();
-      } else {
-        updated.setQuestionIndex(nextIndex);
-      }
+      void (async () => {
+        try {
+          const response = await emitWithAck<SubmitAnswerResponse>((ack) => {
+            socket.emit(
+              'submit_answer',
+              {
+                pin,
+                questionId: question.id,
+                chosenIndex: answerIndex,
+                reactionTimeMs,
+              },
+              ack,
+            );
+          });
+
+          if (!response.ok) {
+            throw new Error(response.error ?? 'SUBMIT_FAILED');
+          }
+
+          if (response.correct) {
+            speedRef.current = Math.min(
+              MAX_SPEED,
+              speedRef.current * BOOST_FACTOR,
+            );
+          } else {
+            triggerStun();
+          }
+
+          const updated = useGameStore.getState();
+          updated.applyAnswerResult(response);
+
+          if (response.finished) {
+            finishRace();
+          }
+        } catch {
+          // Offline / server hiccup: keep the race playable with the local
+          // answer, but the server remains authoritative when reachable.
+          const correct = answerIndex === question.correctIndex;
+          const fallback = useGameStore.getState();
+          fallback.recordAnswer(question.id, correct);
+
+          if (correct) {
+            speedRef.current = Math.min(
+              MAX_SPEED,
+              speedRef.current * BOOST_FACTOR,
+            );
+          } else {
+            triggerStun();
+          }
+
+          const nextIndex = fallback.questionIndex + 1;
+
+          if (nextIndex >= fallback.questions.length) {
+            finishRace();
+          } else {
+            fallback.setQuestionIndex(nextIndex);
+          }
+        } finally {
+          answerInFlight.current = false;
+        }
+      })();
     },
-    [emitSync, finishRace],
+    [finishRace, pin, triggerStun],
   );
 
   const handleExit = useCallback(() => {
@@ -229,16 +332,14 @@ export function RaceScene({ pin }: RaceSceneProps) {
     const state = useGameStore.getState();
 
     if (state.room) {
-      socket.emit('game_over', {
-        pin,
-        score: state.score,
-        correct: state.correctCount,
-        wrong: state.wrongCount,
-        wrongQuestionIds: state.wrongQuestionIds,
-      });
+      socket.emit('game_over', { pin });
     }
 
+    clearSession();
     state.reset();
+    // Drop the socket so the server frees this player's seat immediately.
+    socket.disconnect();
+    socket.connect();
     navigate('/');
   }, [navigate, pin]);
 
@@ -320,6 +421,27 @@ export function RaceScene({ pin }: RaceSceneProps) {
         <Track speedRef={speedRef} />
         <PlayerPet lane={lane} stunned={stunned} petId={petId} />
 
+        {/* Direct 3D lane tap targets (Grade 1–2 mouse / tablet users). */}
+        {([0, 1, 2] as const).map((index) => (
+          <mesh
+            key={`lane-tap-${index}`}
+            position={[laneX(laneFromIndex(index)), 0.04, -10]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            onPointerUp={(event) => {
+              // Ignore the tail of a swipe so it does not change lanes twice.
+              if (event.delta > SWIPE_THRESHOLD) {
+                return;
+              }
+
+              event.stopPropagation();
+              handleLaneTap(index);
+            }}
+          >
+            <planeGeometry args={[2.4, 44]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+        ))}
+
         {phase === 'racing' && currentQuestion && (
           <AnswerGates
             key={currentQuestion.id}
@@ -341,6 +463,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
         speaking={speech.speaking}
         speechEnabled={speech.enabled}
         speechSupported={speech.supported}
+        voiceAvailable={speech.voiceAvailable}
         onSpeak={() => {
           if (currentQuestion) {
             speech.speak(currentQuestion.audioText ?? currentQuestion.promptText);
@@ -352,7 +475,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center p-4">
         <p className="rounded-full bg-slate-900/60 px-4 py-2 text-xs font-semibold text-white sm:text-sm">
-          ← → hoặc vuốt để đổi làn
+          ← → / A D • chạm vào làn • vuốt để đổi làn
         </p>
       </div>
 
@@ -372,6 +495,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
           <button
             type="button"
             onClick={() => {
+              clearSession();
               useGameStore.getState().reset();
               navigate('/');
             }}

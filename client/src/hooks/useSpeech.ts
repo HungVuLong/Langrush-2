@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface SpeechControls {
   supported: boolean;
+  /** An English voice pack is actually installed on this device. */
+  voiceAvailable: boolean;
   enabled: boolean;
   speaking: boolean;
   speak: (text: string) => void;
@@ -19,7 +21,49 @@ export function useSpeech(): SpeechControls {
 
   const [enabled, setEnabled] = useState(true);
   const [speaking, setSpeaking] = useState(false);
+  // Optimistic until we know otherwise: Chrome returns an empty voice list
+  // until `voiceschanged` fires, which would otherwise flash the fallback badge.
+  const [voiceAvailable, setVoiceAvailable] = useState(true);
   const enabledRef = useRef(true);
+
+  useEffect(() => {
+    if (!supported) {
+      setVoiceAvailable(false);
+      return;
+    }
+
+    const synth = window.speechSynthesis;
+    let graceOver = false;
+
+    const updateVoices = () => {
+      const voices = synth.getVoices();
+
+      if (voices.length === 0) {
+        if (graceOver) {
+          setVoiceAvailable(false);
+        }
+
+        return;
+      }
+
+      setVoiceAvailable(
+        voices.some((voice) => voice.lang.toLowerCase().startsWith('en')),
+      );
+    };
+
+    updateVoices();
+    synth.addEventListener('voiceschanged', updateVoices);
+
+    const timer = window.setTimeout(() => {
+      graceOver = true;
+      updateVoices();
+    }, 2000);
+
+    return () => {
+      window.clearTimeout(timer);
+      synth.removeEventListener('voiceschanged', updateVoices);
+    };
+  }, [supported]);
 
   useEffect(() => {
     enabledRef.current = enabled;
@@ -79,5 +123,5 @@ export function useSpeech(): SpeechControls {
     [supported],
   );
 
-  return { supported, enabled, speaking, speak, toggle };
+  return { supported, voiceAvailable, enabled, speaking, speak, toggle };
 }

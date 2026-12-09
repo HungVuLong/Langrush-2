@@ -1,31 +1,45 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 
 import type {
   GradeLevel,
   Lane,
-  PodiumEntry,
   PlayerResult,
+  PlayerSessionState,
   PlayerState,
+  PodiumEntry,
+  QuestionDTO,
   RoomStateDTO,
   RoomStatus,
 } from '@langrush/shared';
 
 export interface RoomPlayer extends PlayerState {
+  /** Current socket id; empty while the player is temporarily disconnected. */
   socketId: string;
+  disconnected: boolean;
   finished: boolean;
+  questionIndex: number;
   correct: number;
   wrong: number;
   wrongQuestionIds: string[];
+  /** Guards against replaying the same question for extra points. */
+  answeredQuestionIds: string[];
 }
 
 export interface Room {
   pin: string;
   gradeLevel: GradeLevel;
   setId: string;
-  /** Socket id of the host (the player allowed to start the race). */
+  /** Socket that called `create_room`; its first join becomes the host. */
+  creatorSocketId: string;
+  /** Stable player id of the host (survives reconnects). */
   hostId: string;
   status: RoomStatus;
+  /** Keyed by stable player id, not socket id. */
   players: Map<string, RoomPlayer>;
+  /** Loaded once at `start_game` so rejoin/validation never hit the DB. */
+  questions: QuestionDTO[];
+  matchId?: string;
+  matchStartedAt?: number;
 }
 
 export interface CreateRoomParams {
@@ -41,25 +55,56 @@ export interface JoinRoomParams {
   petId: string;
 }
 
+export interface RejoinRoomParams {
+  socketId: string;
+  pin: string;
+  playerId: string;
+  nickname?: string;
+  petId?: string;
+}
+
 export interface UpdatePlayerParams {
   socketId: string;
   lane: Lane;
-  score: number;
-  combo: number;
   progress: number;
+  questionIndex?: number;
+}
+
+export interface AnswerInput {
+  socketId: string;
+  questionId: string;
+  chosenIndex: number;
+  reactionTimeMs: number;
 }
 
 export interface GameResultInput {
   socketId: string;
-  score: number;
-  correct: number;
-  wrong: number;
-  wrongQuestionIds: string[];
 }
 
 export type JoinRoomResult =
-  | { ok: true; room: Room }
+  | { ok: true; room: Room; playerId: string; nickname: string }
   | { ok: false; error: string };
+
+export type RejoinRoomResult =
+  | { ok: true; room: Room; player: RoomPlayer }
+  | { ok: false; error: string };
+
+export type AnswerResult =
+  | {
+      ok: true;
+      room: Room;
+      player: RoomPlayer;
+      correct: boolean;
+      correctIndex: 0 | 1 | 2;
+      pointsAwarded: number;
+    }
+  | { ok: false; error: string };
+
+export interface DetachedSession {
+  pin: string;
+  room: Room | null;
+  player: RoomPlayer | null;
+}
 
 export interface RemovedPlayer {
   pin: string;
@@ -69,12 +114,86 @@ export interface RemovedPlayer {
 const MAX_PLAYERS = 8;
 const NICKNAME_MAX_LENGTH = 20;
 
+const BASE_POINTS = 100;
+const MAX_SPEED_BONUS = 50;
+const FAST_ANSWER_MS = 3_000;
+const SLOW_ANSWER_MS = 6_000;
+
+/** Basic VN + EN profanity list (whole-word matching, diacritics kept). */
+const PROFANITY_WORDS = new Set([
+  'dm',
+  'đm',
+  'dmm',
+  'đmm',
+  'dcm',
+  'đcm',
+  'cặc',
+  'lồn',
+  'buồi',
+  'địt',
+  'đĩ',
+  'fuck',
+  'fucking',
+  'shit',
+  'bitch',
+  'dick',
+  'pussy',
+  'cunt',
+  'asshole',
+  'bastard',
+]);
+
 function toSafeInt(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
 function toProgress(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+}
+
+function laneFromIndex(index: number): Lane {
+  if (index <= 0) {
+    return 'left';
+  }
+
+  if (index >= 2) {
+    return 'right';
+  }
+
+  return 'center';
+}
+
+function maskProfanity(value: string): string {
+  return value
+    .split(/(\s+)/)
+    .map((token) => {
+      const word = token
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]/gu, '');
+
+      if (!word || !PROFANITY_WORDS.has(word)) {
+        return token;
+      }
+
+      return '*'.repeat(Math.max(3, token.length));
+    })
+    .join('');
+}
+
+/** Trims, collapses whitespace, strips control chars and masks profanity. */
+export function sanitizeNickname(value: string): string {
+  const collapsed = value
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!collapsed) {
+    return '';
+  }
+
+  return maskProfanity(collapsed)
+    .slice(0, NICKNAME_MAX_LENGTH)
+    .trim();
 }
 
 /**
@@ -84,8 +203,9 @@ function toProgress(value: number): number {
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
 
-  /** Reverse index so socket events can find their room by socket id. */
+  /** Reverse indexes so socket events can resolve their stable player. */
   private readonly socketRooms = new Map<string, string>();
+  private readonly socketPlayers = new Map<string, string>();
 
   getRoom(pin: string): Room | undefined {
     return this.rooms.get(pin);
@@ -96,6 +216,21 @@ export class RoomManager {
     return pin ? this.rooms.get(pin) : undefined;
   }
 
+  getPlayerForSocket(socketId: string): RoomPlayer | undefined {
+    const pin = this.socketRooms.get(socketId);
+    const playerId = this.socketPlayers.get(socketId);
+
+    if (!pin || !playerId) {
+      return undefined;
+    }
+
+    return this.rooms.get(pin)?.players.get(playerId);
+  }
+
+  getPlayer(pin: string, playerId: string): RoomPlayer | undefined {
+    return this.rooms.get(pin)?.players.get(playerId);
+  }
+
   get roomCount(): number {
     return this.rooms.size;
   }
@@ -103,20 +238,25 @@ export class RoomManager {
   createRoom({ socketId, gradeLevel, setId }: CreateRoomParams): Room {
     // A socket may only own one pending room.
     if (this.socketRooms.has(socketId)) {
-      this.removePlayer(socketId);
+      const previous = this.detachSocket(socketId);
+
+      if (previous?.room && previous.player) {
+        this.removePlayer(previous.pin, previous.player.id);
+      }
     }
 
     const room: Room = {
       pin: this.generatePin(),
       gradeLevel,
       setId,
-      hostId: socketId,
+      creatorSocketId: socketId,
+      hostId: '',
       status: 'lobby',
       players: new Map(),
+      questions: [],
     };
 
     this.rooms.set(room.pin, room);
-    this.socketRooms.set(socketId, room.pin);
 
     return room;
   }
@@ -137,7 +277,7 @@ export class RoomManager {
       return { ok: false, error: 'ROOM_ALREADY_STARTED' };
     }
 
-    const name = nickname.trim();
+    const name = sanitizeNickname(nickname);
 
     if (name.length < 1 || name.length > NICKNAME_MAX_LENGTH) {
       return { ok: false, error: 'INVALID_NICKNAME' };
@@ -147,56 +287,125 @@ export class RoomManager {
       return { ok: false, error: 'INVALID_PET' };
     }
 
-    const isAlreadyInRoom = room.players.has(socketId);
+    // A socket already sitting in this room only updates its identity.
+    const existingId = this.socketPlayers.get(socketId);
+    const existing = existingId ? room.players.get(existingId) : undefined;
 
-    if (!isAlreadyInRoom && room.players.size >= MAX_PLAYERS) {
-      return { ok: false, error: 'ROOM_FULL' };
+    if (existing) {
+      const uniqueName = this.uniqueNickname(room, name, existing.id);
+      existing.nickname = uniqueName;
+      existing.petId = petId;
+
+      return {
+        ok: true,
+        room,
+        playerId: existing.id,
+        nickname: uniqueName,
+      };
     }
 
-    const nicknameTaken = [...room.players.values()].some(
-      (player) =>
-        player.socketId !== socketId &&
-        player.nickname.toLowerCase() === name.toLowerCase(),
-    );
-
-    if (nicknameTaken) {
-      return { ok: false, error: 'NICKNAME_TAKEN' };
+    if (room.players.size >= MAX_PLAYERS) {
+      return { ok: false, error: 'ROOM_FULL' };
     }
 
     // Leave any previous room this socket was in.
     const previousPin = this.socketRooms.get(socketId);
     if (previousPin && previousPin !== pin) {
-      this.removePlayer(socketId);
+      const previous = this.detachSocket(socketId);
+
+      if (previous?.room && previous.player) {
+        this.removePlayer(previous.pin, previous.player.id);
+      }
     }
 
-    const existing = room.players.get(socketId);
+    const uniqueName = this.uniqueNickname(room, name);
+    const player: RoomPlayer = {
+      id: randomUUID(),
+      socketId,
+      disconnected: false,
+      nickname: uniqueName,
+      petId,
+      lane: 'center',
+      score: 0,
+      combo: 0,
+      progress: 0,
+      questionIndex: 0,
+      finished: false,
+      correct: 0,
+      wrong: 0,
+      wrongQuestionIds: [],
+      answeredQuestionIds: [],
+    };
 
-    if (existing) {
-      existing.nickname = name;
-      existing.petId = petId;
-    } else {
-      room.players.set(socketId, {
-        id: socketId,
-        socketId,
-        nickname: name,
-        petId,
-        lane: 'center',
-        score: 0,
-        combo: 0,
-        progress: 0,
-        finished: false,
-        correct: 0,
-        wrong: 0,
-        wrongQuestionIds: [],
-      });
+    room.players.set(player.id, player);
+    this.bindSocket(socketId, pin, player.id);
+
+    if (!room.hostId || !room.players.has(room.hostId)) {
+      room.hostId = player.id;
     }
 
-    this.socketRooms.set(socketId, pin);
-
-    return { ok: true, room };
+    return { ok: true, room, playerId: player.id, nickname: uniqueName };
   }
 
-  startRacing(pin: string): Room | null {
+  rejoinRoom({
+    socketId,
+    pin,
+    playerId,
+    nickname,
+    petId,
+  }: RejoinRoomParams): RejoinRoomResult {
+    const room = this.rooms.get(pin);
+
+    if (!room) {
+      return { ok: false, error: 'ROOM_NOT_FOUND' };
+    }
+
+    const player = room.players.get(playerId);
+
+    if (!player) {
+      return { ok: false, error: 'PLAYER_SESSION_NOT_FOUND' };
+    }
+
+    if (nickname !== undefined) {
+      const name = sanitizeNickname(nickname);
+
+      if (name) {
+        player.nickname = this.uniqueNickname(room, name, player.id);
+      }
+    }
+
+    if (petId && petId.trim().length > 0) {
+      player.petId = petId;
+    }
+
+    // If this browser/socket was bound to another room, leave it first.
+    const previousPin = this.socketRooms.get(socketId);
+    if (previousPin && previousPin !== pin) {
+      const previous = this.detachSocket(socketId);
+
+      if (previous?.room && previous.player) {
+        this.removePlayer(previous.pin, previous.player.id);
+      }
+    }
+
+    // A second tab claiming the same player takes over the original socket.
+    if (player.socketId && player.socketId !== socketId) {
+      this.socketRooms.delete(player.socketId);
+      this.socketPlayers.delete(player.socketId);
+    }
+
+    player.socketId = socketId;
+    player.disconnected = false;
+    this.bindSocket(socketId, pin, player.id);
+
+    if (!room.hostId) {
+      room.hostId = player.id;
+    }
+
+    return { ok: true, room, player };
+  }
+
+  startRacing(pin: string, questions: QuestionDTO[]): Room | null {
     const room = this.rooms.get(pin);
 
     if (!room || room.status !== 'lobby' || room.players.size === 0) {
@@ -204,63 +413,135 @@ export class RoomManager {
     }
 
     room.status = 'racing';
+    room.questions = questions;
+    room.matchStartedAt = Date.now();
+
     return room;
   }
 
   updatePlayer({
     socketId,
     lane,
-    score,
-    combo,
     progress,
+    questionIndex,
   }: UpdatePlayerParams): { room: Room; player: RoomPlayer } | null {
     const room = this.getRoomForSocket(socketId);
+    const player = this.getPlayerForSocket(socketId);
 
-    if (!room || room.status !== 'racing') {
-      return null;
-    }
-
-    const player = room.players.get(socketId);
-
-    if (!player || player.finished) {
+    if (!room || !player || room.status !== 'racing' || player.finished) {
       return null;
     }
 
     player.lane = lane;
-    player.score = toSafeInt(score);
-    player.combo = toSafeInt(combo);
     player.progress = toProgress(progress);
+
+    if (questionIndex !== undefined) {
+      const maxIndex = Math.max(0, room.questions.length - 1);
+      player.questionIndex = Math.min(
+        maxIndex,
+        toSafeInt(questionIndex),
+      );
+    }
 
     return { room, player };
   }
 
-  recordResult({
+  submitAnswer({
     socketId,
-    score,
-    correct,
-    wrong,
-    wrongQuestionIds,
-  }: GameResultInput): { room: Room; allFinished: boolean } | null {
+    questionId,
+    chosenIndex,
+    reactionTimeMs,
+  }: AnswerInput): AnswerResult {
     const room = this.getRoomForSocket(socketId);
+    const player = this.getPlayerForSocket(socketId);
 
-    if (!room || room.status !== 'racing') {
+    if (!room || !player || room.status !== 'racing') {
+      return { ok: false, error: 'NOT_RACING' };
+    }
+
+    if (player.finished) {
+      return { ok: false, error: 'PLAYER_FINISHED' };
+    }
+
+    if (player.answeredQuestionIds.includes(questionId)) {
+      return { ok: false, error: 'ALREADY_ANSWERED' };
+    }
+
+    const questionIndex = room.questions.findIndex(
+      (question) => question.id === questionId,
+    );
+    const question = room.questions[questionIndex];
+
+    if (!question) {
+      return { ok: false, error: 'QUESTION_NOT_FOUND' };
+    }
+
+    const index = Math.min(2, Math.max(0, Math.floor(chosenIndex))) as
+      | 0
+      | 1
+      | 2;
+    const reaction = Math.min(
+      30_000,
+      Math.max(0, Number.isFinite(reactionTimeMs) ? reactionTimeMs : 0),
+    );
+    const correct = index === question.correctIndex;
+    const combo = correct ? player.combo + 1 : 0;
+    let pointsAwarded = 0;
+
+    if (correct) {
+      const speedRatio =
+        (SLOW_ANSWER_MS - reaction) / (SLOW_ANSWER_MS - FAST_ANSWER_MS);
+      const speedBonus = Math.round(
+        MAX_SPEED_BONUS * Math.min(1, Math.max(0, speedRatio)),
+      );
+      pointsAwarded = BASE_POINTS * combo + speedBonus;
+      player.correct += 1;
+    } else {
+      player.wrong += 1;
+
+      if (!player.wrongQuestionIds.includes(question.id)) {
+        player.wrongQuestionIds.push(question.id);
+      }
+    }
+
+    player.score += pointsAwarded;
+    player.combo = combo;
+    player.lane = laneFromIndex(index);
+    player.answeredQuestionIds.push(question.id);
+    player.questionIndex = Math.min(
+      room.questions.length,
+      questionIndex + 1,
+    );
+    player.progress =
+      room.questions.length === 0
+        ? 0
+        : player.questionIndex / room.questions.length;
+
+    return {
+      ok: true,
+      room,
+      player,
+      correct,
+      correctIndex: question.correctIndex,
+      pointsAwarded,
+    };
+  }
+
+  recordResult({ socketId }: GameResultInput): {
+    room: Room;
+    allFinished: boolean;
+  } | null {
+    const room = this.getRoomForSocket(socketId);
+    const player = this.getPlayerForSocket(socketId);
+
+    if (!room || !player || room.status !== 'racing' || player.finished) {
       return null;
     }
 
-    const player = room.players.get(socketId);
-
-    if (!player || player.finished) {
-      return null;
-    }
-
+    // Score/correct/wrong come from the server-side answer log only; any
+    // numbers sent by the client in `game_over` are deliberately ignored.
     player.finished = true;
     player.progress = 1;
-    player.score = toSafeInt(score);
-    player.correct = toSafeInt(correct);
-    player.wrong = toSafeInt(wrong);
-    player.wrongQuestionIds = wrongQuestionIds.filter(
-      (id) => typeof id === 'string' && id.length > 0,
-    );
 
     return { room, allFinished: this.allFinished(room) };
   }
@@ -284,6 +565,10 @@ export class RoomManager {
 
     room.status = 'finished';
     return true;
+  }
+
+  setMatchId(room: Room, matchId: string): void {
+    room.matchId = matchId;
   }
 
   buildResults(room: Room): PlayerResult[] {
@@ -312,6 +597,23 @@ export class RoomManager {
     }));
   }
 
+  toSession(player: RoomPlayer): PlayerSessionState {
+    return {
+      id: player.id,
+      nickname: player.nickname,
+      petId: player.petId,
+      lane: player.lane,
+      score: player.score,
+      combo: player.combo,
+      progress: player.progress,
+      questionIndex: player.questionIndex,
+      correct: player.correct,
+      wrong: player.wrong,
+      wrongQuestionIds: [...player.wrongQuestionIds],
+      finished: player.finished,
+    };
+  }
+
   toDTO(room: Room): RoomStateDTO {
     return {
       pin: room.pin,
@@ -333,36 +635,119 @@ export class RoomManager {
     };
   }
 
-  removePlayer(socketId: string): RemovedPlayer | null {
+  /** Unbind a socket but keep its player around for the reconnect grace period. */
+  detachSocket(socketId: string): DetachedSession | null {
     const pin = this.socketRooms.get(socketId);
+    const playerId = this.socketPlayers.get(socketId);
 
-    if (!pin) {
+    if (!pin || !playerId) {
       return null;
     }
 
     this.socketRooms.delete(socketId);
+    this.socketPlayers.delete(socketId);
 
     const room = this.rooms.get(pin);
 
     if (!room) {
-      return { pin, room: null };
+      return { pin, room: null, player: null };
     }
 
-    room.players.delete(socketId);
+    const player = room.players.get(playerId);
+
+    if (player && player.socketId === socketId) {
+      player.socketId = '';
+      player.disconnected = true;
+    }
+
+    return { pin, room, player: player ?? null };
+  }
+
+  removePlayer(pin: string, playerId: string): RemovedPlayer | null {
+    const room = this.rooms.get(pin);
+
+    if (!room) {
+      return null;
+    }
+
+    const player = room.players.get(playerId);
+
+    if (!player) {
+      return null;
+    }
+
+    if (player.socketId) {
+      this.socketRooms.delete(player.socketId);
+      this.socketPlayers.delete(player.socketId);
+    }
+
+    player.socketId = '';
+    player.disconnected = true;
+    room.players.delete(playerId);
 
     if (room.players.size === 0) {
       this.rooms.delete(pin);
       return { pin, room: null };
     }
 
-    if (room.hostId === socketId) {
-      const nextHost = room.players.values().next();
-      if (!nextHost.done) {
-        room.hostId = nextHost.value.socketId;
-      }
+    if (room.hostId === playerId || !room.players.has(room.hostId)) {
+      this.transferHost(room, playerId);
     }
 
     return { pin, room };
+  }
+
+  /** Hands the crown to the next connected player (classroom host migration). */
+  transferHost(room: Room, fromPlayerId?: string): string | null {
+    const candidates = [...room.players.values()].filter(
+      (player) => player.id !== fromPlayerId,
+    );
+    const next =
+      candidates.find((player) => !player.disconnected) ?? candidates[0];
+
+    if (!next) {
+      room.hostId = '';
+      return null;
+    }
+
+    room.hostId = next.id;
+    return next.id;
+  }
+
+  private bindSocket(socketId: string, pin: string, playerId: string): void {
+    this.socketRooms.set(socketId, pin);
+    this.socketPlayers.set(socketId, playerId);
+  }
+
+  private uniqueNickname(
+    room: Room,
+    desired: string,
+    currentPlayerId?: string,
+  ): string {
+    const taken = (candidate: string): boolean =>
+      [...room.players.values()].some(
+        (player) =>
+          player.id !== currentPlayerId &&
+          player.nickname.toLowerCase() === candidate.toLowerCase(),
+      );
+
+    if (!taken(desired)) {
+      return desired;
+    }
+
+    for (let suffixNumber = 2; suffixNumber <= 99; suffixNumber += 1) {
+      const suffix = ` (${suffixNumber})`;
+      const base = desired
+        .slice(0, Math.max(1, NICKNAME_MAX_LENGTH - suffix.length))
+        .trimEnd();
+      const candidate = `${base}${suffix}`;
+
+      if (!taken(candidate)) {
+        return candidate;
+      }
+    }
+
+    return `${desired.slice(0, NICKNAME_MAX_LENGTH - 6)} (99)`;
   }
 
   private generatePin(): string {

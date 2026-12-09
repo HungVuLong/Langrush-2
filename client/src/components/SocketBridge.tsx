@@ -5,13 +5,25 @@ import type {
   GameOverBroadcastPayload,
   GameStartedPayload,
   OpponentSyncPayload,
+  RejoinRoomResponse,
   RoomStateDTO,
 } from '@langrush/shared';
 
-import { socket } from '../lib/socket';
+import {
+  clearSession,
+  loadSession,
+  saveSession,
+} from '../lib/session';
+import { emitWithAck, socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 
 const PIN_IN_PATH = /\/(?:lobby|race|podium)\/(\d{4})/;
+
+/**
+ * Guards against duplicate `rejoin_room` emits (React StrictMode mounts the
+ * bridge twice in development, and `connect` can fire again after HMR).
+ */
+let rejoinInFlight = false;
 
 function currentPin(): string | null {
   const fromStore = useGameStore.getState().room?.pin;
@@ -22,18 +34,123 @@ function currentPin(): string | null {
   return window.location.pathname.match(PIN_IN_PATH)?.[1] ?? null;
 }
 
+function pathKind(): 'lobby' | 'race' | 'podium' | 'home' {
+  const path = window.location.pathname;
+
+  if (path.startsWith('/lobby/')) {
+    return 'lobby';
+  }
+
+  if (path.startsWith('/race/')) {
+    return 'race';
+  }
+
+  if (path.startsWith('/podium/')) {
+    return 'podium';
+  }
+
+  return 'home';
+}
+
 /**
  * Owns the shared socket connection and translates server events into store
- * updates + route transitions for the whole app.
+ * updates + route transitions for the whole app. Also restores a stored
+ * session after an F5 / Wi-Fi drop via `rejoin_room`.
  */
 export function SocketBridge() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const attemptRejoin = async () => {
+      if (rejoinInFlight) {
+        return;
+      }
+
+      const state = useGameStore.getState();
+      const session = loadSession();
+      const routePin = window.location.pathname.match(PIN_IN_PATH)?.[1] ?? null;
+      const kind = pathKind();
+
+      if (!session || !routePin || kind === 'home') {
+        state.setRestoring(false);
+        return;
+      }
+
+      if (session.pin !== routePin) {
+        clearSession();
+        state.setRestoring(false);
+        return;
+      }
+
+      rejoinInFlight = true;
+      state.setRestoring(true);
+
+      try {
+        const response = await emitWithAck<RejoinRoomResponse>((ack) => {
+          socket.emit(
+            'rejoin_room',
+            {
+              pin: session.pin,
+              playerId: session.playerId,
+              nickname: session.nickname,
+              petId: session.petId,
+            },
+            ack,
+          );
+        });
+
+        if (
+          !response.ok ||
+          !response.player ||
+          !response.room ||
+          !response.status
+        ) {
+          clearSession();
+          useGameStore.getState().setRestoring(false);
+
+          if (kind !== 'lobby') {
+            useGameStore.getState().reset();
+            navigate('/');
+          }
+
+          return;
+        }
+
+        useGameStore.getState().hydrateSession({
+          player: response.player,
+          room: response.room,
+          questions: response.questions ?? [],
+          status: response.status,
+          podium: response.podium,
+          matchId: response.matchId,
+        });
+
+        saveSession({
+          pin: response.room.pin,
+          playerId: response.player.id,
+          nickname: response.player.nickname,
+          petId: response.player.petId,
+        });
+
+        if (response.status === 'racing') {
+          navigate(`/race/${response.room.pin}`);
+        } else if (response.status === 'finished') {
+          navigate(`/podium/${response.room.pin}`);
+        } else {
+          navigate(`/lobby/${response.room.pin}`);
+        }
+      } catch {
+        clearSession();
+        useGameStore.getState().setRestoring(false);
+      } finally {
+        rejoinInFlight = false;
+      }
+    };
+
     const onConnect = () => {
       const state = useGameStore.getState();
       state.setConnection('connected');
-      state.setIdentity({ playerId: socket.id ?? null });
+      void attemptRejoin();
     };
 
     const onDisconnect = () => {

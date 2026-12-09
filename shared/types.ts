@@ -65,6 +65,18 @@ export interface PlayerState {
   progress: number;
 }
 
+/**
+ * Full authoritative snapshot of a player, used to restore a race after a
+ * refresh / reconnect (`rejoin_room`). Never trust the copy held by the client.
+ */
+export interface PlayerSessionState extends PlayerState {
+  questionIndex: number;
+  correct: number;
+  wrong: number;
+  wrongQuestionIds: string[];
+  finished: boolean;
+}
+
 export interface PlayerResult {
   playerId: string;
   nickname: string;
@@ -131,6 +143,30 @@ export interface JoinRoomPayload {
 export interface JoinRoomResponse {
   ok: boolean;
   error?: string;
+  /** Stable player id, kept across reconnects and refreshes. */
+  playerId?: string;
+  /** Final nickname after duplicate numbering / profanity masking. */
+  nickname?: string;
+}
+
+export interface RejoinRoomPayload {
+  pin: string;
+  playerId: string;
+  nickname?: string;
+  petId?: string;
+}
+
+export interface RejoinRoomResponse {
+  ok: boolean;
+  error?: string;
+  player?: PlayerSessionState;
+  room?: RoomStateDTO;
+  /** Present while racing/finished so the client can rebuild the track. */
+  questions?: QuestionDTO[];
+  status?: RoomStatus;
+  matchId?: string;
+  /** Present when the room already finished, so the client can show the podium. */
+  podium?: PodiumEntry[];
 }
 
 export interface StartGamePayload {
@@ -144,10 +180,10 @@ export interface GameStartedPayload {
 export interface PlayerSyncPayload {
   pin: string;
   lane: Lane;
-  score: number;
-  combo: number;
   /** 0..1 race progress, drives the live HUD leaderboard. */
   progress: number;
+  /** Question the player is currently racing towards. */
+  questionIndex?: number;
 }
 
 export interface OpponentSyncPayload {
@@ -159,12 +195,37 @@ export interface OpponentSyncPayload {
   progress: number;
 }
 
+export interface SubmitAnswerPayload {
+  pin: string;
+  questionId: string;
+  chosenIndex: 0 | 1 | 2;
+  /** Time from question start to gate collision, used for the speed bonus. */
+  reactionTimeMs: number;
+}
+
+export interface SubmitAnswerResponse {
+  ok: boolean;
+  error?: string;
+  correct?: boolean;
+  correctIndex?: 0 | 1 | 2;
+  pointsAwarded?: number;
+  score?: number;
+  combo?: number;
+  correctCount?: number;
+  wrongCount?: number;
+  wrongQuestionIds?: string[];
+  /** Index of the next question; equals questions.length when finished. */
+  questionIndex?: number;
+  finished?: boolean;
+}
+
 export interface GameOverPayload {
   pin: string;
-  score: number;
-  correct: number;
-  wrong: number;
-  wrongQuestionIds: string[];
+  /** Ignored by the server; kept for backwards-compatible clients. */
+  score?: number;
+  correct?: number;
+  wrong?: number;
+  wrongQuestionIds?: string[];
 }
 
 export interface GameOverBroadcastPayload {
@@ -183,8 +244,16 @@ export interface ClientToServerEvents {
     payload: JoinRoomPayload,
     ack: Ack<JoinRoomResponse>,
   ) => void;
+  rejoin_room: (
+    payload: RejoinRoomPayload,
+    ack: Ack<RejoinRoomResponse>,
+  ) => void;
   start_game: (payload: StartGamePayload) => void;
   player_sync: (payload: PlayerSyncPayload) => void;
+  submit_answer: (
+    payload: SubmitAnswerPayload,
+    ack: Ack<SubmitAnswerResponse>,
+  ) => void;
   game_over: (payload: GameOverPayload) => void;
 }
 

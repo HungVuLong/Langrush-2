@@ -9,6 +9,13 @@ const MESSAGES: Record<string, string> = {
   QUESTION_SET_NOT_FOUND: 'Bộ câu hỏi không tồn tại.',
   INVALID_CREATE_ROOM_PAYLOAD: 'Thông tin tạo phòng chưa hợp lệ.',
   INTERNAL_ERROR: 'Máy chủ gặp lỗi, thử lại nhé.',
+  INVALID_REJOIN_PAYLOAD: 'Không thể khôi phục phiên đua.',
+  PLAYER_SESSION_NOT_FOUND: 'Phiên đua không còn tồn tại, hãy vào lại phòng.',
+  NOT_RACING: 'Trận đua chưa bắt đầu.',
+  PLAYER_FINISHED: 'Bạn đã về đích rồi.',
+  ALREADY_ANSWERED: 'Câu này đã được trả lời.',
+  QUESTION_NOT_FOUND: 'Không tìm thấy câu hỏi.',
+  INVALID_ANSWER_PAYLOAD: 'Câu trả lời không hợp lệ.',
   SOCKET_CONNECT_TIMEOUT: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
   SOCKET_ACK_TIMEOUT: 'Máy chủ phản hồi chậm, thử lại nhé.',
 };

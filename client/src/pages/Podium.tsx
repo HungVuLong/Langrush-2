@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { PodiumStage } from '../components/PodiumStage';
 import { laneColor } from '../game/constants';
+import { clearSession } from '../lib/session';
 import { socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 
@@ -17,6 +18,7 @@ export function PodiumPage() {
   const wrongCount = useGameStore((state) => state.wrongCount);
   const wrongQuestionIds = useGameStore((state) => state.wrongQuestionIds);
   const questions = useGameStore((state) => state.questions);
+  const restoring = useGameStore((state) => state.restoring);
 
   const [reviewOpen, setReviewOpen] = useState(false);
 
@@ -36,11 +38,25 @@ export function PodiumPage() {
   }, [myEntry, score]);
 
   const goHome = () => {
+    clearSession();
     useGameStore.getState().reset();
     socket.disconnect();
     socket.connect();
     navigate('/');
   };
+
+  if (restoring && podium.length === 0) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-slate-800 to-slate-950 p-6 text-center text-white">
+        <div className="rounded-3xl bg-white/10 p-6 shadow-xl backdrop-blur">
+          <p className="animate-pulse text-4xl">🔄</p>
+          <p className="mt-2 text-sm font-bold text-slate-200">
+            Đang khôi phục kết quả trận đua...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (podium.length === 0) {
     return (
