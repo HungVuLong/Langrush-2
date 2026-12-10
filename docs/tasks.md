@@ -41,3 +41,11 @@
 - [x] **Character "Juice" & Camera Dynamics:** Implement Squash-and-Stretch scaling, body tilt on lane switch, dynamic FOV widening (`60` -> `72`) during Combo boosts, and a pooled 3D particle burst on gate collision.
 - [x] **Transient HUD Updates:** Refactor `RaceHUD.tsx` to update progress bars and speed overlays via direct DOM refs (`zustand.subscribe`) to eliminate React re-renders during active gameplay.
 - [x] **Toy-Box CSS UI System:** Upgrade buttons, question cards, and Podium modals with tactile 3D bottom-borders, spring animations, and CSS-only anime speed-line overlays.
+
+
+## Phase 8: Signature Mechanics & "Wow" Factor
+- [x] **In-Match Pet Evolution:** Scale and swap low-poly accessories/wings on `PlayerPet.tsx` dynamically based on live combo tiers (`0-2`: Base, `3-5`: Junior + Trail, `6+`: Evolved + Wings & Aura).
+- [x] **Blind Audio Challenge:** Add `isAudioOnly` flag on questions to hide prompt text/image and render an animated 3D/HUD soundwave icon, forcing pure listening comprehension.
+- [x] **Fever Rush Finale (Last 10s):** Trigger sky color lerp (sunset gradient), speed multiplier (`1.3x`), and rapid-fire short vocabulary gates during the final 10 seconds of the match.
+- [x] **Interactive Cloud Mist Power-up:** At Combo x3, allow players to send a harmless tappable/clickable cartoon cloud overlay to leaders; tapping/clicking the cloud pops it immediately.
+- [x] **End-Game Fun Titles:** Compute behavioral stats on `game_over` (`fastestAvgMs`, `perfectAccuracy`, `mostLaneSwitches`) and display playful badges alongside the Top 3 Podium.

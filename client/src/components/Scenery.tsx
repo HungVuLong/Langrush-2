@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Color, InstancedMesh, Object3D } from 'three';
 
 import { curvedWorldCacheKey, curvedWorldHook } from '../game/curvedWorld';
+import { feverSpeedMultiplier } from '../game/fever';
 
 const TREES_PER_SIDE = 12;
 const TREE_COUNT = TREES_PER_SIDE * 2;
@@ -148,7 +149,8 @@ export function Scenery({ speedRef }: SceneryProps) {
     }
 
     // Clamp so a background tab does not teleport the scenery.
-    const step = Math.min(delta, 0.1) * speedRef.current;
+    const step =
+      Math.min(delta, 0.1) * speedRef.current * feverSpeedMultiplier();
 
     for (let index = 0; index < TREE_COUNT; index += 1) {
       let z = trees.z[index]! + step;

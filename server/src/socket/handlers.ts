@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Prisma } from '@prisma/client';
 import type { Server, Socket } from 'socket.io';
 
@@ -12,7 +14,10 @@ import type {
 
 import { toQuestionDTO } from '../lib/mappers';
 import { prisma } from '../lib/prisma';
-import type { RoomManager } from './RoomManager';
+import {
+  FEVER_DURATION_MS,
+  type RoomManager,
+} from './RoomManager';
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -28,6 +33,8 @@ const MATCH_TIMEOUT_MS = 90_000;
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Hard match timeouts keyed by room PIN. */
 const matchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Fever Rush finale timers keyed by room PIN. */
+const feverTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function isLane(value: unknown): value is Lane {
   return value === 'left' || value === 'center' || value === 'right';
@@ -66,12 +73,22 @@ function clearMatchTimer(pin: string): void {
   }
 }
 
+function clearFeverTimer(pin: string): void {
+  const timer = feverTimers.get(pin);
+
+  if (timer) {
+    clearTimeout(timer);
+    feverTimers.delete(pin);
+  }
+}
+
 async function finalizeRoom(
   io: IO,
   rooms: RoomManager,
   pin: string,
 ): Promise<void> {
   clearMatchTimer(pin);
+  clearFeverTimer(pin);
 
   const room = rooms.getRoom(pin);
 
@@ -82,6 +99,7 @@ async function finalizeRoom(
   const results = rooms.buildResults(room);
   const podium = rooms.buildPodium(room);
   const hardestQuestion = rooms.buildHardestQuestion(room);
+  const funTitles = rooms.buildFunTitles(room);
   const totalQuestions = room.questions.length;
 
   try {
@@ -99,12 +117,44 @@ async function finalizeRoom(
       matchId: match.id,
       hardestQuestion,
       totalQuestions,
+      funTitles,
     });
   } catch (error) {
     console.error('[game_over] failed to persist match history:', error);
     // Still let players reach the podium if persistence fails.
-    io.to(pin).emit('game_over', { podium, hardestQuestion, totalQuestions });
+    io.to(pin).emit('game_over', {
+      podium,
+      hardestQuestion,
+      totalQuestions,
+      funTitles,
+    });
   }
+}
+
+/**
+ * Phase 8 Fever Rush: 10 seconds before the hard match timeout, broadcast the
+ * finale so clients can switch to the sunset sky + 1.3x speed.
+ */
+function scheduleFever(
+  io: IO,
+  rooms: RoomManager,
+  pin: string,
+): void {
+  clearFeverTimer(pin);
+
+  const timer = setTimeout(() => {
+    feverTimers.delete(pin);
+    const room = rooms.getRoom(pin);
+
+    if (!room || room.status !== 'racing') {
+      return;
+    }
+
+    const endsAt = rooms.markFever(room);
+    io.to(pin).emit('fever_rush', { endsAt });
+  }, Math.max(0, MATCH_TIMEOUT_MS - FEVER_DURATION_MS));
+
+  feverTimers.set(pin, timer);
 }
 
 function scheduleMatchTimeout(
@@ -237,6 +287,11 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
           result.room.status === 'finished'
             ? result.room.questions.length
             : undefined,
+        funTitles:
+          result.room.status === 'finished'
+            ? rooms.buildFunTitles(result.room)
+            : undefined,
+        feverEndsAt: rooms.feverEndsAt(result.room),
       });
     });
 
@@ -286,6 +341,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
         }
 
         scheduleMatchTimeout(io, rooms, pin);
+        scheduleFever(io, rooms, pin);
         io.to(pin).emit('game_started', {
           questions,
           language: racingRoom.language,
@@ -362,6 +418,37 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
       });
     });
 
+    socket.on('send_cloud', (payload, ack) => {
+      const pin = typeof payload?.pin === 'string' ? payload.pin.trim() : '';
+
+      if (!pin) {
+        ack({ ok: false, error: 'INVALID_CLOUD_PAYLOAD' });
+        return;
+      }
+
+      const result = rooms.sendCloud({
+        socketId: socket.id,
+        cloudId: randomUUID(),
+      });
+
+      if (!result.ok) {
+        ack({ ok: false, error: result.error });
+        return;
+      }
+
+      if (result.room.pin !== pin) {
+        ack({ ok: false, error: 'ROOM_MISMATCH' });
+        return;
+      }
+
+      io.to(result.target.socketId).emit('cloud_incoming', {
+        cloudId: result.cloudId,
+        fromNickname: result.sender.nickname,
+      });
+
+      ack({ ok: true, targetNickname: result.target.nickname });
+    });
+
     socket.on('game_over', () => {
       const result = rooms.recordResult({ socketId: socket.id });
 
@@ -406,6 +493,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
 
         if (!removed || !removed.room) {
           clearMatchTimer(pin);
+          clearFeverTimer(pin);
           return;
         }
 

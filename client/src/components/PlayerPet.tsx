@@ -5,6 +5,7 @@ import type { Group } from 'three';
 
 import { laneX } from '../game/constants';
 import { useGameStore } from '../store/useGameStore';
+import { PetAccessories } from './PetAccessories';
 import { PetModel } from './PetModel';
 
 interface PlayerPetProps {
@@ -26,6 +27,7 @@ export function PlayerPet({ stunned, petId }: PlayerPetProps) {
   const popRef = useRef(0);
   const lastComboRef = useRef(0);
   const stunnedRef = useRef(stunned);
+  const evoScaleRef = useRef(1);
 
   stunnedRef.current = stunned;
 
@@ -37,13 +39,24 @@ export function PlayerPet({ stunned, petId }: PlayerPetProps) {
     }
 
     const time = state.clock.elapsedTime;
-    const combo = useGameStore.getState().combo;
+    const { combo } = useGameStore.getState();
     const targetX = laneX(useGameStore.getState().lane);
     const previousX = group.position.x;
     const x = MathUtils.damp(previousX, targetX, 12, delta);
     const lateralSpeed = delta > 0 ? (x - previousX) / delta : 0;
 
     group.position.x = x;
+
+    // Phase 8: the pet physically grows as it evolves with the combo.
+    const tier = combo >= 6 ? 2 : combo >= 3 ? 1 : 0;
+    const tierScale = tier === 2 ? 1.26 : tier === 1 ? 1.12 : 1;
+    evoScaleRef.current = MathUtils.damp(
+      evoScaleRef.current,
+      tierScale,
+      8,
+      delta,
+    );
+    const evo = evoScaleRef.current;
 
     if (combo > lastComboRef.current) {
       popRef.current = 1;
@@ -69,7 +82,11 @@ export function PlayerPet({ stunned, petId }: PlayerPetProps) {
     if (stunnedRef.current) {
       group.rotation.z = Math.sin(time * 26) * 0.2;
       group.position.y = 0;
-      group.scale.set(STUN_SCALE_X, STUN_SCALE_Y, STUN_SCALE_X);
+      group.scale.set(
+        STUN_SCALE_X * evo,
+        STUN_SCALE_Y * evo,
+        STUN_SCALE_X * evo,
+      );
       return;
     }
 
@@ -79,12 +96,13 @@ export function PlayerPet({ stunned, petId }: PlayerPetProps) {
     const squash = 1 / Math.sqrt(stretch);
 
     group.position.y = bob;
-    group.scale.set(squash, stretch, squash);
+    group.scale.set(squash * evo, stretch * evo, squash * evo);
   });
 
   return (
     <group ref={groupRef} position={[laneX(useGameStore.getState().lane), 0, 0]}>
       <PetModel petId={petId} />
+      <PetAccessories petId={petId} />
     </group>
   );
 }

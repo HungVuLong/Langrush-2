@@ -16,6 +16,11 @@ import {
   type LaneIndex,
 } from '../game/constants';
 import { curvedWorldCacheKey, curvedWorldHook } from '../game/curvedWorld';
+import {
+  FEVER_GATE_SCALE,
+  feverSpeedMultiplier,
+  isFeverNow,
+} from '../game/fever';
 import { getMatcap } from '../game/matcaps';
 import { useGameStore } from '../store/useGameStore';
 
@@ -36,7 +41,9 @@ export function AnswerGates({
   onAnswered,
 }: AnswerGatesProps) {
   const groupRef = useRef<Group>(null);
-  const zRef = useRef(SPAWN_Z);
+  // Fever Rush spawns the wall closer, so vocabulary answers come rapid-fire.
+  const spawnZRef = useRef(isFeverNow() ? SPAWN_Z * FEVER_GATE_SCALE : SPAWN_Z);
+  const zRef = useRef(spawnZRef.current);
   const answeredRef = useRef(false);
   const frameGeometry = useGateFrameGeometry();
 
@@ -48,7 +55,8 @@ export function AnswerGates({
     }
 
     // Clamp delta so a background tab does not teleport the gates.
-    const step = Math.min(delta, 0.1) * speedRef.current;
+    const step =
+      Math.min(delta, 0.1) * speedRef.current * feverSpeedMultiplier();
     zRef.current = Math.min(zRef.current + step, GATE_COLLISION_Z);
     group.position.z = zRef.current;
 
@@ -59,7 +67,7 @@ export function AnswerGates({
   });
 
   return (
-    <group ref={groupRef} position={[0, 0, SPAWN_Z]}>
+    <group ref={groupRef} position={[0, 0, spawnZRef.current]}>
       {([0, 1, 2] as const).map((index) => (
         <Gate
           key={index}

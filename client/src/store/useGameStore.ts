@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 
 import type {
+  CloudIncomingPayload,
+  FunTitleAward,
   Lane,
   PlayerSessionState,
   PlayerState,
@@ -23,6 +25,8 @@ interface HydratePayload {
   podium?: PodiumEntry[];
   matchId?: string;
   hardestQuestion?: QuestionAccuracy;
+  funTitles?: FunTitleAward[];
+  feverEndsAt?: number;
 }
 
 interface RaceState {
@@ -51,6 +55,12 @@ interface GameState extends RaceState {
   /** Question set language ('en' | 'ja'), drives TTS voice selection. */
   language: string;
   hardestQuestion: QuestionAccuracy | null;
+  /** Playful behaviour badges awarded on `game_over`. */
+  funTitles: FunTitleAward[];
+  /** Epoch ms when the Fever Rush finale ends (`null` while not active). */
+  feverEndsAt: number | null;
+  /** Cartoon cloud mist dropped on this player, waiting to be tapped away. */
+  incomingCloud: CloudIncomingPayload | null;
 
   setConnection: (status: ConnectionStatus) => void;
   setPhase: (phase: GamePhase) => void;
@@ -73,7 +83,12 @@ interface GameState extends RaceState {
     podium: PodiumEntry[],
     matchId?: string,
     hardestQuestion?: QuestionAccuracy,
+    funTitles?: FunTitleAward[],
   ) => void;
+  startFever: (endsAt: number) => void;
+  clearFever: () => void;
+  receiveCloud: (cloud: CloudIncomingPayload) => void;
+  popCloud: () => void;
   startRace: () => void;
   resetRace: () => void;
   reset: () => void;
@@ -103,6 +118,9 @@ const initialGameState = {
   matchId: null,
   language: 'en',
   hardestQuestion: null as QuestionAccuracy | null,
+  funTitles: [] as FunTitleAward[],
+  feverEndsAt: null as number | null,
+  incomingCloud: null as CloudIncomingPayload | null,
 };
 
 export const useGameStore = create<GameState>((set) => ({
@@ -181,6 +199,8 @@ export const useGameStore = create<GameState>((set) => ({
     podium,
     matchId,
     hardestQuestion,
+    funTitles,
+    feverEndsAt,
   }) =>
     set({
       restoring: false,
@@ -203,6 +223,9 @@ export const useGameStore = create<GameState>((set) => ({
       opponents: {},
       podium: podium ?? [],
       hardestQuestion: hardestQuestion ?? null,
+      funTitles: funTitles ?? [],
+      feverEndsAt: feverEndsAt ?? null,
+      incomingCloud: null,
       matchId: matchId ?? null,
       phase:
         status === 'finished'
@@ -226,12 +249,21 @@ export const useGameStore = create<GameState>((set) => ({
       return { opponents };
     }),
 
-  setPodium: (podium, matchId, hardestQuestion) =>
+  setPodium: (podium, matchId, hardestQuestion, funTitles) =>
     set({
       podium,
       matchId: matchId ?? null,
       hardestQuestion: hardestQuestion ?? null,
+      funTitles: funTitles ?? [],
     }),
+
+  startFever: (endsAt) => set({ feverEndsAt: endsAt }),
+
+  clearFever: () => set({ feverEndsAt: null }),
+
+  receiveCloud: (incomingCloud) => set({ incomingCloud }),
+
+  popCloud: () => set({ incomingCloud: null }),
 
   startRace: () =>
     set((state) => ({
@@ -248,6 +280,9 @@ export const useGameStore = create<GameState>((set) => ({
       podium: [],
       matchId: null,
       hardestQuestion: null,
+      funTitles: [],
+      feverEndsAt: null,
+      incomingCloud: null,
     })),
 
   resetRace: () => set({ ...initialRaceState }),

@@ -22,6 +22,7 @@ export function PodiumPage() {
   const restoring = useGameStore((state) => state.restoring);
   const room = useGameStore((state) => state.room);
   const hardestQuestion = useGameStore((state) => state.hardestQuestion);
+  const funTitles = useGameStore((state) => state.funTitles);
 
   const [reviewOpen, setReviewOpen] = useState(false);
 
@@ -193,27 +194,72 @@ export function PodiumPage() {
           )}
 
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {podium.slice(0, 6).map((entry) => (
-              <div
-                key={entry.playerId}
-                className={`flex items-center gap-2 rounded-xl px-3 py-2 ${
-                  entry.playerId === playerId
-                    ? 'bg-sky-50 ring-1 ring-sky-200'
-                    : 'bg-slate-50'
-                }`}
-              >
-                <span className="text-sm font-black text-slate-400">
-                  {rankMedal(entry.rank)}
-                </span>
-                <span className="truncate text-xs font-bold text-slate-700">
-                  {entry.nickname}
-                </span>
-                <span className="ml-auto text-xs font-extrabold text-amber-600">
-                  {entry.score}
-                </span>
-              </div>
-            ))}
+            {podium.slice(0, 6).map((entry) => {
+              const badges = funTitles
+                .filter((award) => award.playerIds.includes(entry.playerId))
+                .map((award) => award.emoji)
+                .join(' ');
+
+              return (
+                <div
+                  key={entry.playerId}
+                  className={`flex items-center gap-2 rounded-xl px-3 py-2 ${
+                    entry.playerId === playerId
+                      ? 'bg-sky-50 ring-1 ring-sky-200'
+                      : 'bg-slate-50'
+                  }`}
+                >
+                  <span className="text-sm font-black text-slate-400">
+                    {rankMedal(entry.rank)}
+                  </span>
+                  <span className="truncate text-xs font-bold text-slate-700">
+                    {entry.nickname}
+                    {badges ? ` ${badges}` : ''}
+                  </span>
+                  <span className="ml-auto text-xs font-extrabold text-amber-600">
+                    {entry.score}
+                  </span>
+                </div>
+              );
+            })}
           </div>
+
+          {funTitles.length > 0 && (
+            <div className="mt-3">
+              <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                🏅 Danh hiệu vui của trận đấu
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {funTitles.map((award) => {
+                  const names = award.playerIds
+                    .map(
+                      (id) =>
+                        podium.find((entry) => entry.playerId === id)
+                          ?.nickname ?? 'Tay đua',
+                    )
+                    .join(', ');
+
+                  return (
+                    <div
+                      key={award.id}
+                      className="card-toy flex items-center gap-2 bg-white px-3 py-2"
+                    >
+                      <span className="text-xl">{award.emoji}</span>
+                      <div>
+                        <p className="text-xs font-black text-slate-800">
+                          {award.label}{' '}
+                          <span className="text-amber-600">{award.value}</span>
+                        </p>
+                        <p className="text-[11px] font-semibold text-slate-500">
+                          {names} · {award.description}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {isHost && (
             <div className="card-toy mt-3 border-amber-200 bg-amber-50 p-3">

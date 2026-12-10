@@ -24,6 +24,8 @@ import { emitWithAck, socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 import { AnswerGates } from './AnswerGates';
 import { CameraRig } from './CameraRig';
+import { CloudMist } from './CloudMist';
+import { FeverSky } from './FeverSky';
 import { ParticleBurst, type ParticleBurstHandle } from './ParticleBurst';
 import { PerfProbe } from './PerfProbe';
 import { PlayerPet } from './PlayerPet';
@@ -403,6 +405,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
         <directionalLight position={[8, 14, 6]} intensity={1.4} />
 
         <CameraRig />
+        <FeverSky />
         <Track speedRef={speedRef} />
         <PlayerPet stunned={stunned} petId={petId} />
         <ParticleBurst ref={burstRef} />
@@ -441,8 +444,10 @@ export function RaceScene({ pin }: RaceSceneProps) {
       </Canvas>
 
       <SpeedLines />
+      <CloudMist />
 
       <RaceHUD
+        pin={pin}
         question={phase === 'racing' ? currentQuestion ?? null : null}
         questionIndex={questionIndex}
         totalQuestions={total}

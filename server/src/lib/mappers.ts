@@ -33,6 +33,7 @@ export function toQuestionDTO(question: Question): QuestionDTO | null {
     promptText: question.promptText,
     audioText: question.audioText,
     imageUrl: question.imageUrl,
+    isAudioOnly: question.isAudioOnly,
     options: [first, second, third],
     correctIndex: correctIndex as 0 | 1 | 2,
   };

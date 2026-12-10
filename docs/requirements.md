@@ -92,3 +92,11 @@
    - Điểm, combo, thanh tiến độ và bảng xếp hạng cập nhật qua `useGameStore.subscribe` + `ref` (textContent / style.width), không re-render React trong lúc đua.
    - `RaceScene` chỉ re-render khi đổi câu hỏi / đổi pha / đổi ngôn ngữ.
 5. **Hệ UI "Toy-Box":** nút bấm có viền đáy 3D nhấn xuống được, thẻ câu hỏi/modal bật lên bằng spring animation, overlay speed-line bằng CSS thuần khi đang combo.
+
+
+## 7. Signature Mechanics (Phase 8)
+- **Pet Evolution:** combo `0-2` base, `3-5` Junior (scale 1.12 + speed trail), `6+` Evolved (scale 1.26 + wings + aura ring). Tier is read in `useFrame`; no React re-render.
+- **Blind Audio:** `Question.isAudioOnly` (Prisma `is_audio_only`, `QuestionDTO.isAudioOnly`). HUD hides prompt text/image and shows an animated soundwave; falls back to text if the device has no TTS voice. Teachers toggle it per question in `/create-set` or via an optional 6th CSV column (`audio`/`nghe`/`1`/`x`).
+- **Fever Rush:** server emits `fever_rush { endsAt }` 10s before the 90s hard match timeout. Client lerps sky/fog to sunset, multiplies world + gate speed by 1.3x and spawns gates closer (rapid-fire). Rejoin restores it via `feverEndsAt`.
+- **Cloud Mist:** at combo >= 3 the HUD cloud button emits `send_cloud { pin }`. Server validates combo + 8s cooldown and sends `cloud_incoming` to the best-scoring rival. The overlay pops on tap/click.
+- **Fun Titles:** `game_over` / rejoin payload includes `funTitles` (`fastest` avg reaction, `perfect` accuracy, `laneMaster` most lane switches); ties award all tied players.

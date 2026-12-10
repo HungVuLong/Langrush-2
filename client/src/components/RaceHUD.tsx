@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 
-import type { QuestionDTO } from '@langrush/shared';
+import type { QuestionDTO, SendCloudResponse } from '@langrush/shared';
 
 import { laneColor } from '../game/constants';
+import {
+  CLOUD_COMBO_REQUIRED,
+  CLOUD_COOLDOWN_MS,
+  feverSecondsLeft,
+} from '../game/fever';
 import { getPet } from '../game/pets';
+import { emitWithAck, socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 
 interface RaceHUDProps {
+  /** Room PIN, required by the cloud power-up emit. */
+  pin: string;
   question: QuestionDTO | null;
   questionIndex: number;
   totalQuestions: number;
@@ -26,6 +34,7 @@ interface RaceHUDProps {
  * React renders while the race is running.
  */
 export function RaceHUD({
+  pin,
   question,
   questionIndex,
   totalQuestions,
@@ -37,6 +46,11 @@ export function RaceHUD({
   onToggleSpeech,
   onExit,
 }: RaceHUDProps) {
+  // Blind Audio hides the text/image, but a device without TTS still needs the
+  // prompt, otherwise the question would be unanswerable.
+  const blindAudio =
+    question?.isAudioOnly === true && speechSupported && voiceAvailable;
+
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:p-5">
       <div className="flex items-center justify-between gap-2">
@@ -50,6 +64,7 @@ export function RaceHUD({
         </button>
 
         <div className="flex items-center gap-2">
+          <CloudButton pin={pin} />
           <ScoreCluster />
 
           {speechSupported && voiceAvailable && (
@@ -71,9 +86,13 @@ export function RaceHUD({
         className="card-toy animate-pop-in pointer-events-auto mx-auto w-full max-w-2xl bg-white/95 p-3 text-center sm:p-4"
       >
         <div className="flex items-start justify-center gap-2">
-          <p className="text-base font-extrabold text-slate-800 sm:text-xl">
-            {question?.promptText ?? 'Sẵn sàng...'}
-          </p>
+          {blindAudio ? (
+            <BlindAudioPrompt />
+          ) : (
+            <p className="text-base font-extrabold text-slate-800 sm:text-xl">
+              {question?.promptText ?? 'Sẵn sàng...'}
+            </p>
+          )}
           {question && speechSupported && voiceAvailable && (
             <button
               type="button"
@@ -91,7 +110,7 @@ export function RaceHUD({
           )}
         </div>
 
-        {question?.imageUrl && (
+        {question?.imageUrl && !blindAudio && (
           <img
             src={question.imageUrl}
             alt=""
@@ -128,7 +147,177 @@ export function RaceHUD({
         )}
       </article>
 
+      <FeverBanner />
       <RaceLeaderboard />
+    </div>
+  );
+}
+
+/** Animated soundwave replacing the prompt for Blind Audio questions. */
+function BlindAudioPrompt() {
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div className="soundwave" aria-hidden="true">
+        {[0, 1, 2, 3, 4, 5, 6].map((bar) => (
+          <span key={bar} style={{ animationDelay: `${bar * 90}ms` }} />
+        ))}
+      </div>
+      <p className="text-sm font-black text-sky-600">
+        🎧 Nghe và chọn đáp án đúng
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Cloud Mist power-up: unlocked at combo x3. Sends a harmless cartoon cloud to
+ * the current leader (server validates the combo and the 8s cooldown).
+ */
+function CloudButton({ pin }: { pin: string }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const cooldownUntil = useRef(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const button = buttonRef.current;
+
+      if (!button) {
+        return;
+      }
+
+      const combo = useGameStore.getState().combo;
+      const ready =
+        combo >= CLOUD_COMBO_REQUIRED && Date.now() >= cooldownUntil.current;
+
+      button.disabled = !ready || sending;
+      button.dataset.ready = ready ? 'true' : 'false';
+    };
+
+    sync();
+
+    const interval = window.setInterval(sync, 250);
+    const unsubscribe = useGameStore.subscribe(sync);
+
+    return () => {
+      window.clearInterval(interval);
+      unsubscribe();
+    };
+  }, [sending]);
+
+  useEffect(() => {
+    if (!notice) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => setNotice(null), 2600);
+
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const send = async () => {
+    if (sending) {
+      return;
+    }
+
+    setSending(true);
+    setNotice(null);
+
+    try {
+      const response = await emitWithAck<SendCloudResponse>((ack) => {
+        socket.emit('send_cloud', { pin }, ack);
+      });
+
+      if (!response.ok) {
+        setNotice(
+          response.error === 'CLOUD_COMBO_TOO_LOW'
+            ? 'Cần combo x3 để thả mây!'
+            : response.error === 'CLOUD_COOLDOWN'
+              ? 'Mây đang hồi... chờ chút nhé!'
+              : 'Chưa thả mây được, thử lại nhé!',
+        );
+        return;
+      }
+
+      cooldownUntil.current = Date.now() + CLOUD_COOLDOWN_MS;
+      setNotice(
+        response.targetNickname
+          ? `☁️ Đã thả mây lên ${response.targetNickname}!`
+          : '☁️ Đã thả mây!',
+      );
+    } catch {
+      setNotice('Mất kết nối, chưa thả được mây.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="pointer-events-auto relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => void send()}
+        disabled
+        data-ready="false"
+        className="cloud-btn grid h-10 w-10 place-items-center rounded-full bg-white/95 text-lg shadow disabled:opacity-45"
+        aria-label="Thả mây mù lên người dẫn đầu"
+        title="Combo x3 để thả mây mù lên người dẫn đầu"
+      >
+        ☁️
+      </button>
+      {notice && (
+        <span className="absolute right-0 top-12 w-max max-w-[12rem] rounded-xl bg-slate-900/90 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg">
+          {notice}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Last-10-seconds banner, updated through refs (no React re-renders). */
+function FeverBanner() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      const root = rootRef.current;
+      const label = labelRef.current;
+
+      if (!root || !label) {
+        return;
+      }
+
+      const seconds = feverSecondsLeft();
+      const active = seconds > 0;
+
+      root.dataset.active = active ? 'true' : 'false';
+      label.textContent = active
+        ? `⚡ FEVER RUSH · ${Math.ceil(seconds)}s`
+        : '';
+    };
+
+    sync();
+
+    const interval = window.setInterval(sync, 200);
+    const unsubscribe = useGameStore.subscribe(sync);
+
+    return () => {
+      window.clearInterval(interval);
+      unsubscribe();
+    };
+  }, []);
+
+  return (
+    <div
+      ref={rootRef}
+      data-active="false"
+      className="fever-banner pointer-events-none mx-auto rounded-full px-4 py-1.5 text-sm font-black text-white sm:text-base"
+      aria-live="polite"
+    >
+      <span ref={labelRef} />
     </div>
   );
 }

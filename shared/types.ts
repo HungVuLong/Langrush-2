@@ -40,6 +40,8 @@ export interface QuestionInputDTO {
   /** Optional TTS override; defaults to the prompt text. */
   audioText?: string | null;
   imageUrl?: string | null;
+  /** Blind-listening question: hide the prompt text/image during the race. */
+  isAudioOnly?: boolean;
   options: [string, string, string];
   correctIndex: 0 | 1 | 2;
 }
@@ -84,6 +86,8 @@ export interface QuestionDTO {
   promptText: string;
   audioText: string | null;
   imageUrl: string | null;
+  /** Blind Audio Challenge: the HUD hides the text/image and plays TTS only. */
+  isAudioOnly?: boolean;
   /** Exactly 3 answer options, rendered on the 3 gates. */
   options: [string, string, string];
   correctIndex: 0 | 1 | 2;
@@ -165,6 +169,49 @@ export interface PodiumEntry {
 }
 
 /* -------------------------------------------------------------------------- */
+/*                          Phase 8 signature extras                          */
+/* -------------------------------------------------------------------------- */
+
+export type FunTitleId = 'fastest' | 'perfect' | 'laneMaster';
+
+/**
+ * Playful end-of-match badge derived from behaviour (not just score).
+ * `playerIds` may hold several players when a stat is tied.
+ */
+export interface FunTitleAward {
+  id: FunTitleId;
+  label: string;
+  emoji: string;
+  description: string;
+  /** Human-readable stat value, e.g. "1.8s" or "12 lần". */
+  value: string;
+  playerIds: string[];
+}
+
+/** Server-side trigger for the last-10-seconds Fever Rush finale. */
+export interface FeverRushPayload {
+  /** Epoch ms when the server-side finale ends (hard match timeout). */
+  endsAt: number;
+}
+
+export interface SendCloudPayload {
+  pin: string;
+}
+
+export interface SendCloudResponse {
+  ok: boolean;
+  error?: string;
+  /** Nickname of the leading racer the cloud was sent to. */
+  targetNickname?: string;
+}
+
+/** Harmless cartoon cloud mist dropped on the current race leader. */
+export interface CloudIncomingPayload {
+  cloudId: string;
+  fromNickname: string;
+}
+
+/* -------------------------------------------------------------------------- */
 /*                              Socket.io events                              */
 /* -------------------------------------------------------------------------- */
 
@@ -217,6 +264,10 @@ export interface RejoinRoomResponse {
   /** Lowest-accuracy question, used by the teacher report card. */
   hardestQuestion?: QuestionAccuracy;
   totalQuestions?: number;
+  /** Playful behaviour badges, only present once the room finished. */
+  funTitles?: FunTitleAward[];
+  /** Epoch ms when Fever Rush ends (`null` when it never triggered). */
+  feverEndsAt?: number;
 }
 
 export interface StartGamePayload {
@@ -287,6 +338,8 @@ export interface GameOverBroadcastPayload {
   /** Lowest-accuracy question for the teacher report card. */
   hardestQuestion?: QuestionAccuracy;
   totalQuestions?: number;
+  /** Behaviour badges ("Thần tốc", "Bách phát bách trúng", ...). */
+  funTitles?: FunTitleAward[];
 }
 
 /** Events emitted by the client and handled by the server. */
@@ -310,6 +363,7 @@ export interface ClientToServerEvents {
     ack: Ack<SubmitAnswerResponse>,
   ) => void;
   game_over: (payload: GameOverPayload) => void;
+  send_cloud: (payload: SendCloudPayload, ack: Ack<SendCloudResponse>) => void;
 }
 
 /** Events emitted by the server and handled by the client. */
@@ -318,4 +372,6 @@ export interface ServerToClientEvents {
   game_started: (payload: GameStartedPayload) => void;
   opponent_sync: (payload: OpponentSyncPayload) => void;
   game_over: (payload: GameOverBroadcastPayload) => void;
+  fever_rush: (payload: FeverRushPayload) => void;
+  cloud_incoming: (payload: CloudIncomingPayload) => void;
 }

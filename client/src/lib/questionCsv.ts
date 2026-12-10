@@ -157,7 +157,17 @@ export function parseBulkQuestionText(text: string): ParsedBulkQuestions {
       continue;
     }
 
-    questions.push({ promptText, options, correctIndex });
+    // Optional 6th column: "audio"/"nghe"/"1"/"x" turns on Blind Audio.
+    const audioFlag = (cells[5] ?? '').toLowerCase();
+    const isAudioOnly = ['audio', 'nghe', '1', 'x', 'true', 'yes'].includes(
+      audioFlag,
+    );
+
+    questions.push(
+      isAudioOnly
+        ? { promptText, options, correctIndex, isAudioOnly }
+        : { promptText, options, correctIndex },
+    );
   }
 
   return { questions, skipped };

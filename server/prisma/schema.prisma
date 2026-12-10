@@ -31,6 +31,8 @@ model Question {
   promptText   String
   audioText    String?
   imageUrl     String?
+  // Blind Audio Challenge: hide prompt text/image, TTS only.
+  isAudioOnly  Boolean     @default(false) @map("is_audio_only")
   options      Json
   correctIndex Int
 

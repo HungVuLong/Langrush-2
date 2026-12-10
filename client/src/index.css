@@ -204,13 +204,138 @@ body {
   );
 }
 
+/* --- Phase 8: Blind Audio soundwave --- */
+
+.soundwave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 38px;
+  padding: 0 6px;
+}
+
+.soundwave span {
+  width: 6px;
+  height: 30%;
+  border-radius: 999px;
+  background-image: linear-gradient(180deg, #38bdf8, #818cf8);
+  animation: soundwave-bar 880ms ease-in-out infinite;
+}
+
+@keyframes soundwave-bar {
+  0%,
+  100% {
+    height: 24%;
+  }
+  50% {
+    height: 100%;
+  }
+}
+
+/* --- Phase 8: Fever Rush banner --- */
+
+.fever-banner {
+  display: none;
+  background-image: linear-gradient(90deg, #f97316, #f43f5e, #f97316);
+  background-size: 200% 100%;
+  box-shadow: 0 6px 18px rgb(244 63 94 / 0.45);
+  animation: fever-glow 900ms ease-in-out infinite;
+}
+
+.fever-banner[data-active="true"] {
+  display: block;
+}
+
+@keyframes fever-glow {
+  0%,
+  100% {
+    transform: scale(1);
+    background-position: 0% 50%;
+  }
+  50% {
+    transform: scale(1.04);
+    background-position: 100% 50%;
+  }
+}
+
+/* --- Phase 8: Cloud Mist power-up --- */
+
+.cloud-btn[data-ready="true"] {
+  animation: cloud-wiggle 1.6s ease-in-out infinite;
+}
+
+@keyframes cloud-wiggle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(-6deg);
+  }
+}
+
+.cloud-mist {
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    rgb(255 255 255 / 0.55),
+    rgb(226 232 240 / 0.25)
+  );
+  backdrop-filter: blur(3px);
+  animation: cloud-float-in 320ms ease-out both;
+}
+
+.cloud-mist[data-popping="true"] {
+  animation: cloud-pop 220ms ease-in forwards;
+}
+
+.cloud-mist-body {
+  animation: cloud-drift 3s ease-in-out infinite;
+}
+
+@keyframes cloud-float-in {
+  from {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes cloud-pop {
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes cloud-drift {
+  0%,
+  100% {
+    transform: translateX(-10px);
+  }
+  50% {
+    transform: translateX(10px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pop-in,
   .animate-spring-up,
   .animate-float,
   .combo-pill[data-hot="true"],
-  .speed-lines[data-active="true"] {
+  .speed-lines[data-active="true"],
+  .fever-banner[data-active="true"],
+  .cloud-btn[data-ready="true"],
+  .cloud-mist-body {
     animation: none;
+  }
+
+  .soundwave span {
+    animation: none;
+    height: 60%;
   }
 
   .speed-lines[data-active="true"] {

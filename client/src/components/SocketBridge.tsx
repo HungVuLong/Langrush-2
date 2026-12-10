@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type {
+  CloudIncomingPayload,
+  FeverRushPayload,
   GameOverBroadcastPayload,
   GameStartedPayload,
   OpponentSyncPayload,
@@ -124,6 +126,8 @@ export function SocketBridge() {
           podium: response.podium,
           matchId: response.matchId,
           hardestQuestion: response.hardestQuestion,
+          funTitles: response.funTitles,
+          feverEndsAt: response.feverEndsAt,
         });
 
         saveSession({
@@ -204,16 +208,31 @@ export function SocketBridge() {
       podium,
       matchId,
       hardestQuestion,
+      funTitles,
     }: GameOverBroadcastPayload) => {
       const state = useGameStore.getState();
       const pin = currentPin();
 
-      state.setPodium(podium, matchId, hardestQuestion);
+      state.setPodium(podium, matchId, hardestQuestion, funTitles);
+      state.clearFever();
+      state.popCloud();
       state.setPhase('finished');
 
       if (pin) {
         navigate(`/podium/${pin}`);
       }
+    };
+
+    const onFeverRush = ({ endsAt }: FeverRushPayload) => {
+      useGameStore.getState().startFever(endsAt);
+    };
+
+    const onCloudIncoming = (payload: CloudIncomingPayload) => {
+      if (!payload?.cloudId) {
+        return;
+      }
+
+      useGameStore.getState().receiveCloud(payload);
     };
 
     socket.on('connect', onConnect);
@@ -222,6 +241,8 @@ export function SocketBridge() {
     socket.on('game_started', onGameStarted);
     socket.on('opponent_sync', onOpponentSync);
     socket.on('game_over', onGameOver);
+    socket.on('fever_rush', onFeverRush);
+    socket.on('cloud_incoming', onCloudIncoming);
 
     if (socket.connected) {
       onConnect();
@@ -237,6 +258,8 @@ export function SocketBridge() {
       socket.off('game_started', onGameStarted);
       socket.off('opponent_sync', onOpponentSync);
       socket.off('game_over', onGameOver);
+      socket.off('fever_rush', onFeverRush);
+      socket.off('cloud_incoming', onCloudIncoming);
     };
   }, [navigate]);
 

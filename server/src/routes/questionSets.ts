@@ -129,10 +129,25 @@ function parseQuestions(value: unknown): QuestionInputDTO[] | null {
       audioText = trimmed.length > 0 ? trimmed : null;
     }
 
+    // Blind Audio Challenge flag (optional, defaults to false).
+    let isAudioOnly = false;
+
+    if (
+      candidate.isAudioOnly !== undefined &&
+      candidate.isAudioOnly !== null
+    ) {
+      if (typeof candidate.isAudioOnly !== 'boolean') {
+        return null;
+      }
+
+      isAudioOnly = candidate.isAudioOnly;
+    }
+
     parsed.push({
       promptText,
       audioText,
       imageUrl,
+      isAudioOnly,
       options: optionValues as [string, string, string],
       correctIndex,
     });
@@ -219,6 +234,7 @@ function toCreateData(value: ParsedQuestionSet) {
         promptText: question.promptText,
         audioText: question.audioText ?? null,
         imageUrl: question.imageUrl ?? null,
+        isAudioOnly: question.isAudioOnly ?? false,
         options: question.options,
         correctIndex: question.correctIndex,
       })),
@@ -349,6 +365,7 @@ questionSetsRouter.put('/:id', async (req, res) => {
             promptText: question.promptText,
             audioText: question.audioText ?? null,
             imageUrl: question.imageUrl ?? null,
+            isAudioOnly: question.isAudioOnly ?? false,
             options: question.options,
             correctIndex: question.correctIndex,
           })),

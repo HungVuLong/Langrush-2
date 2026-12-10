@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 
 import type {
+  FunTitleAward,
   GradeLevel,
   Lane,
   PlayerResult,
@@ -24,6 +25,12 @@ export interface RoomPlayer extends PlayerState {
   wrongQuestionIds: string[];
   /** Guards against replaying the same question for extra points. */
   answeredQuestionIds: string[];
+  /** Reaction time (ms) for every submitted answer, drives the "Thần tốc" badge. */
+  reactionTimes: number[];
+  /** Count of lane changes, drives the "Vua cua làn" badge. */
+  laneSwitches: number;
+  /** Epoch ms of the last cloud sent, used for the power-up cooldown. */
+  cloudSentAt?: number;
 }
 
 export interface Room {
@@ -43,6 +50,8 @@ export interface Room {
   questions: QuestionDTO[];
   matchId?: string;
   matchStartedAt?: number;
+  /** Epoch ms when Fever Rush fired (last 10s of the match). */
+  feverStartedAt?: number;
 }
 
 export interface CreateRoomParams {
@@ -85,6 +94,21 @@ export interface GameResultInput {
   socketId: string;
 }
 
+export interface SendCloudInput {
+  socketId: string;
+  cloudId: string;
+}
+
+export type SendCloudResult =
+  | {
+      ok: true;
+      room: Room;
+      sender: RoomPlayer;
+      target: RoomPlayer;
+      cloudId: string;
+    }
+  | { ok: false; error: string };
+
 export type JoinRoomResult =
   | { ok: true; room: Room; playerId: string; nickname: string }
   | { ok: false; error: string };
@@ -122,6 +146,11 @@ const BASE_POINTS = 100;
 const MAX_SPEED_BONUS = 50;
 const FAST_ANSWER_MS = 3_000;
 const SLOW_ANSWER_MS = 6_000;
+
+/** Fever Rush power-up rules (Phase 8). */
+export const FEVER_DURATION_MS = 10_000;
+export const CLOUD_COMBO_REQUIRED = 3;
+export const CLOUD_COOLDOWN_MS = 8_000;
 
 /** Basic VN + EN profanity list (whole-word matching, diacritics kept). */
 const PROFANITY_WORDS = new Set([
@@ -345,6 +374,8 @@ export class RoomManager {
       wrong: 0,
       wrongQuestionIds: [],
       answeredQuestionIds: [],
+      reactionTimes: [],
+      laneSwitches: 0,
     };
 
     room.players.set(player.id, player);
@@ -429,6 +460,18 @@ export class RoomManager {
     return room;
   }
 
+  /** Called 10 seconds before the hard match timeout (Fever Rush). */
+  markFever(room: Room): number {
+    room.feverStartedAt = Date.now();
+    return room.feverStartedAt + FEVER_DURATION_MS;
+  }
+
+  feverEndsAt(room: Room): number | undefined {
+    return room.feverStartedAt
+      ? room.feverStartedAt + FEVER_DURATION_MS
+      : undefined;
+  }
+
   updatePlayer({
     socketId,
     lane,
@@ -440,6 +483,10 @@ export class RoomManager {
 
     if (!room || !player || room.status !== 'racing' || player.finished) {
       return null;
+    }
+
+    if (player.lane !== lane) {
+      player.laneSwitches += 1;
     }
 
     player.lane = lane;
@@ -516,7 +563,15 @@ export class RoomManager {
 
     player.score += pointsAwarded;
     player.combo = combo;
-    player.lane = laneFromIndex(index);
+
+    const answerLane = laneFromIndex(index);
+
+    if (player.lane !== answerLane) {
+      player.laneSwitches += 1;
+    }
+
+    player.lane = answerLane;
+    player.reactionTimes.push(reaction);
     player.answeredQuestionIds.push(question.id);
     player.questionIndex = Math.min(
       room.questions.length,
@@ -653,6 +708,146 @@ export class RoomManager {
     }
 
     return hardest;
+  }
+
+  /**
+   * Behaviour badges for the podium (Phase 8). Ties award every player sharing
+   * the best value; players who never answered are ignored.
+   */
+  buildFunTitles(room: Room): FunTitleAward[] {
+    const players = [...room.players.values()].filter(
+      (player) =>
+        player.answeredQuestionIds.length > 0 ||
+        player.reactionTimes.length > 0,
+    );
+    const awards: FunTitleAward[] = [];
+
+    let fastest = Number.POSITIVE_INFINITY;
+    let fastestIds: string[] = [];
+
+    for (const player of players) {
+      if (player.reactionTimes.length === 0) {
+        continue;
+      }
+
+      const average =
+        player.reactionTimes.reduce((sum, value) => sum + value, 0) /
+        player.reactionTimes.length;
+
+      if (average < fastest - 50) {
+        fastest = average;
+        fastestIds = [player.id];
+      } else if (Number.isFinite(fastest) && Math.abs(average - fastest) <= 50) {
+        fastestIds.push(player.id);
+      }
+    }
+
+    if (fastestIds.length > 0 && Number.isFinite(fastest)) {
+      awards.push({
+        id: 'fastest',
+        emoji: '⚡',
+        label: 'Thần tốc',
+        description: 'Phản xạ trung bình nhanh nhất',
+        value: `${(fastest / 1000).toFixed(1)}s/câu`,
+        playerIds: fastestIds,
+      });
+    }
+
+    const perfect = players.filter(
+      (player) =>
+        player.wrong === 0 &&
+        room.questions.length > 0 &&
+        player.correct >= room.questions.length,
+    );
+
+    if (perfect.length > 0) {
+      awards.push({
+        id: 'perfect',
+        emoji: '🎯',
+        label: 'Bách phát bách trúng',
+        description: 'Đúng toàn bộ câu hỏi',
+        value: `${room.questions.length}/${room.questions.length}`,
+        playerIds: perfect.map((player) => player.id),
+      });
+    }
+
+    let mostSwitches = 0;
+    let switchIds: string[] = [];
+
+    for (const player of players) {
+      if (player.laneSwitches > mostSwitches) {
+        mostSwitches = player.laneSwitches;
+        switchIds = [player.id];
+      } else if (
+        player.laneSwitches === mostSwitches &&
+        mostSwitches > 0
+      ) {
+        switchIds.push(player.id);
+      }
+    }
+
+    if (mostSwitches > 0) {
+      awards.push({
+        id: 'laneMaster',
+        emoji: '🏎️',
+        label: 'Vua cua làn',
+        description: 'Đổi làn nhiều nhất',
+        value: `${mostSwitches} lần`,
+        playerIds: switchIds,
+      });
+    }
+
+    return awards;
+  }
+
+  /**
+   * Cloud Mist power-up: a combo-x3 racer can pelt the current leader with a
+   * harmless cartoon cloud. Cooldown + combo are validated here, never trusted
+   * from the client.
+   */
+  sendCloud({ socketId, cloudId }: SendCloudInput): SendCloudResult {
+    const room = this.getRoomForSocket(socketId);
+    const player = this.getPlayerForSocket(socketId);
+
+    if (!room || !player || room.status !== 'racing') {
+      return { ok: false, error: 'NOT_RACING' };
+    }
+
+    if (player.finished) {
+      return { ok: false, error: 'PLAYER_FINISHED' };
+    }
+
+    if (player.combo < CLOUD_COMBO_REQUIRED) {
+      return { ok: false, error: 'CLOUD_COMBO_TOO_LOW' };
+    }
+
+    if (
+      player.cloudSentAt !== undefined &&
+      Date.now() - player.cloudSentAt < CLOUD_COOLDOWN_MS
+    ) {
+      return { ok: false, error: 'CLOUD_COOLDOWN' };
+    }
+
+    const candidates = [...room.players.values()].filter(
+      (candidate) =>
+        candidate.id !== player.id &&
+        !candidate.finished &&
+        !candidate.disconnected &&
+        candidate.socketId.length > 0,
+    );
+
+    if (candidates.length === 0) {
+      return { ok: false, error: 'NO_CLOUD_TARGET' };
+    }
+
+    candidates.sort(
+      (a, b) => b.score - a.score || b.progress - a.progress,
+    );
+
+    const target = candidates[0]!;
+    player.cloudSentAt = Date.now();
+
+    return { ok: true, room, sender: player, target, cloudId };
   }
 
   toSession(player: RoomPlayer): PlayerSessionState {

@@ -47,6 +47,7 @@ interface DraftQuestion {
   options: [string, string, string];
   correctIndex: 0 | 1 | 2;
   imageUrl: string;
+  isAudioOnly: boolean;
 }
 
 const OPTION_LABELS = ['A', 'B', 'C'];
@@ -62,6 +63,7 @@ function emptyQuestion(): DraftQuestion {
     options: ['', '', ''],
     correctIndex: 0,
     imageUrl: '',
+    isAudioOnly: false,
   };
 }
 
@@ -160,6 +162,7 @@ export function CreateSetPage() {
       options: [...question.options] as [string, string, string],
       correctIndex: question.correctIndex,
       imageUrl: '',
+      isAudioOnly: question.isAudioOnly === true,
     }));
 
     setQuestions((current) => {
@@ -206,6 +209,7 @@ export function CreateSetPage() {
         ],
         correctIndex: question.correctIndex,
         imageUrl: question.imageUrl.trim(),
+        isAudioOnly: question.isAudioOnly,
       }))
       .filter(
         (question) =>
@@ -228,6 +232,7 @@ export function CreateSetPage() {
         options: question.options,
         correctIndex: question.correctIndex,
         imageUrl: question.imageUrl ? question.imageUrl : null,
+        isAudioOnly: question.isAudioOnly,
       })),
     };
 
@@ -535,6 +540,20 @@ export function CreateSetPage() {
                   className={`mt-1 ${inputClass}`}
                 />
               </div>
+
+              <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-700">
+                <input
+                  type="checkbox"
+                  checked={question.isAudioOnly}
+                  onChange={(event) =>
+                    updateQuestion(question.key, {
+                      isAudioOnly: event.target.checked,
+                    })
+                  }
+                  className="h-4 w-4 accent-sky-500"
+                />
+                🎧 Câu hỏi chỉ nghe (Blind Audio): ẩn chữ/ảnh, chỉ phát âm thanh
+              </label>
 
               {gradeLevel === 'PRIMARY' && (
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">

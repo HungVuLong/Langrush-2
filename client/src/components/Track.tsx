@@ -4,6 +4,7 @@ import { InstancedMesh, Object3D } from 'three';
 import type { Group } from 'three';
 
 import { curvedWorldCacheKey, curvedWorldHook } from '../game/curvedWorld';
+import { feverSpeedMultiplier } from '../game/fever';
 import { Scenery } from './Scenery';
 
 const DASH_SPACING = 4;
@@ -86,7 +87,8 @@ export function Track({ speedRef }: TrackProps) {
       return;
     }
 
-    const step = Math.min(delta, 0.1) * speedRef.current;
+    const step =
+      Math.min(delta, 0.1) * speedRef.current * feverSpeedMultiplier();
     group.position.z = (group.position.z + step) % DASH_SPACING;
   });
 
