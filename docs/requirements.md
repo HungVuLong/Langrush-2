@@ -76,3 +76,19 @@
 - `PUT /api/question-sets/:id`: body như trên; Server kiểm tra `editCode` trước khi thay toàn bộ danh sách câu hỏi.
 - Mã lỗi: `INVALID_SET_TITLE`, `INVALID_LANGUAGE`, `INVALID_EDIT_CODE_FORMAT`, `INVALID_EDIT_CODE`, `QUESTION_SET_NOT_EDITABLE` (đề mặc định không có `editCode`), `TOO_FEW_QUESTIONS`, `TOO_MANY_QUESTIONS`, `INVALID_QUESTIONS`.
 - Thống kê độ khó từng câu được tính trong RAM lúc `game_over` (dựa trên `answeredQuestionIds` / `wrongQuestionIds` của người chơi) rồi gửi kèm `game_over` và `rejoin_room` (khi phòng đã `finished`): `hardestQuestion`, `totalQuestions`, mỗi `PodiumEntry` có thêm `correct` / `wrong`.
+
+## 6. Visual Polish & Hiệu năng 60 FPS
+1. **Môi trường 3D không cấp phát (Zero-Allocation):**
+   - Cây ven đường, mây và vạch kẻ làn dùng `THREE.InstancedMesh` + pool vị trí tái sử dụng (cuộn vòng khi ra sau camera) thay vì tạo mesh riêng lẻ.
+   - Mục tiêu: toàn bộ môi trường (nền, đường, lan can, vạch, cây, mây) ≤ 15 draw call.
+2. **Đường cong chân trời (Curved World) & MatCap:**
+   - Hook `onBeforeCompile` trên vật liệu đường đua/cổng để bẻ cong thế giới theo khoảng cách tầm nhìn, tạo cảm giác "hành tinh đồ chơi".
+   - Nhân vật và cổng đáp án dùng `MeshMatcapMaterial` (matcap sinh bằng canvas, không tải asset ngoài) để bỏ chi phí tính sáng phức tạp; không bật `castShadow` động.
+3. **"Juice" cho nhân vật & camera:**
+   - Squash-and-Stretch khi nhún/nhảy và khi combo tăng, nghiêng thân khi chuyển làn.
+   - FOV camera giãn 60 → 72 khi combo ≥ 2, thu về 60 khi hết combo.
+   - Vụ nổ hạt 3D dùng pool cố định (1 draw call) tại cổng vừa trả lời.
+4. **HUD cập nhật trực tiếp DOM:**
+   - Điểm, combo, thanh tiến độ và bảng xếp hạng cập nhật qua `useGameStore.subscribe` + `ref` (textContent / style.width), không re-render React trong lúc đua.
+   - `RaceScene` chỉ re-render khi đổi câu hỏi / đổi pha / đổi ngôn ngữ.
+5. **Hệ UI "Toy-Box":** nút bấm có viền đáy 3D nhấn xuống được, thẻ câu hỏi/modal bật lên bằng spring animation, overlay speed-line bằng CSS thuần khi đang combo.

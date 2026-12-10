@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { CanvasTexture, SRGBColorSpace } from 'three';
-import type { Group } from 'three';
+import { BoxGeometry, CanvasTexture, SRGBColorSpace } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { BufferGeometry, Group } from 'three';
 
 import type { QuestionDTO } from '@langrush/shared';
 
@@ -14,6 +15,8 @@ import {
   laneX,
   type LaneIndex,
 } from '../game/constants';
+import { curvedWorldCacheKey, curvedWorldHook } from '../game/curvedWorld';
+import { getMatcap } from '../game/matcaps';
 import { useGameStore } from '../store/useGameStore';
 
 interface AnswerGatesProps {
@@ -35,6 +38,7 @@ export function AnswerGates({
   const groupRef = useRef<Group>(null);
   const zRef = useRef(SPAWN_Z);
   const answeredRef = useRef(false);
+  const frameGeometry = useGateFrameGeometry();
 
   useFrame((_, delta) => {
     const group = groupRef.current;
@@ -62,41 +66,68 @@ export function AnswerGates({
           index={index}
           x={laneX(laneFromIndex(index))}
           label={question.options[index]}
+          frameGeometry={frameGeometry}
         />
       ))}
     </group>
   );
 }
 
+/**
+ * The three frame bars are merged into one BufferGeometry, so a gate costs one
+ * draw call for the frame, one for the glow panel and one for the label.
+ */
+function useGateFrameGeometry(): BufferGeometry | null {
+  const geometry = useMemo(() => {
+    const left = new BoxGeometry(0.16, 3, 0.16).translate(-1.05, 1.5, 0);
+    const right = new BoxGeometry(0.16, 3, 0.16).translate(1.05, 1.5, 0);
+    const arch = new BoxGeometry(2.26, 0.16, 0.16).translate(0, 2.95, 0);
+    const merged = mergeGeometries([left, right, arch]);
+
+    left.dispose();
+    right.dispose();
+    arch.dispose();
+
+    return merged;
+  }, []);
+
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+
+  return geometry;
+}
+
 interface GateProps {
   index: LaneIndex;
   x: number;
   label: string;
+  frameGeometry: BufferGeometry | null;
 }
 
-function Gate({ index, x, label }: GateProps) {
+function Gate({ index, x, label, frameGeometry }: GateProps) {
   const color = laneColor(index);
+  const matcap = useMemo(() => getMatcap(color), [color]);
 
   return (
     <group position={[x, 0, 0]}>
-      <mesh position={[-1.05, 1.5, 0]}>
-        <boxGeometry args={[0.16, 3, 0.16]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
+      {frameGeometry && (
+        <mesh geometry={frameGeometry} castShadow={false} receiveShadow={false}>
+          <meshMatcapMaterial
+            matcap={matcap}
+            onBeforeCompile={curvedWorldHook}
+            customProgramCacheKey={curvedWorldCacheKey}
+          />
+        </mesh>
+      )}
 
-      <mesh position={[1.05, 1.5, 0]}>
-        <boxGeometry args={[0.16, 3, 0.16]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-
-      <mesh position={[0, 2.95, 0]}>
-        <boxGeometry args={[2.26, 0.16, 0.16]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-
-      <mesh position={[0, 1.3, 0]}>
+      <mesh position={[0, 1.3, 0]} castShadow={false}>
         <boxGeometry args={[1.9, 1.1, 0.08]} />
-        <meshStandardMaterial color={color} transparent opacity={0.28} />
+        <meshBasicMaterial
+          color={color}
+          transparent
+          opacity={0.32}
+          onBeforeCompile={curvedWorldHook}
+          customProgramCacheKey={curvedWorldCacheKey}
+        />
       </mesh>
 
       <GateLabel label={label} />
@@ -113,7 +144,13 @@ function GateLabel({ label }: { label: string }) {
   return (
     <mesh position={[0, 1.3, 0.06]}>
       <planeGeometry args={[1.9, 0.475]} />
-      <meshBasicMaterial map={texture} transparent toneMapped={false} />
+      <meshBasicMaterial
+        map={texture}
+        transparent
+        toneMapped={false}
+        onBeforeCompile={curvedWorldHook}
+        customProgramCacheKey={curvedWorldCacheKey}
+      />
     </mesh>
   );
 }

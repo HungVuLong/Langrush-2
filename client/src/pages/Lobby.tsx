@@ -237,7 +237,7 @@ export function LobbyPage() {
         <button
           type="button"
           onClick={handleLeave}
-          className="rounded-full bg-white/90 px-4 py-2 text-sm font-extrabold text-slate-500 shadow transition hover:bg-white active:scale-95"
+          className="btn-toy rounded-full bg-white/90 px-4 py-2 text-sm font-extrabold text-slate-500"
         >
           ← Thoát
         </button>
@@ -246,7 +246,7 @@ export function LobbyPage() {
           <button
             type="button"
             onClick={handleCopyPin}
-            className="rounded-2xl bg-white/95 px-4 py-2 text-right shadow transition hover:bg-white"
+            className="btn-toy rounded-2xl bg-white/95 px-4 py-2 text-right"
             title="Sao chép mã phòng"
           >
             <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
@@ -268,7 +268,7 @@ export function LobbyPage() {
       </header>
 
       {/* Bottom control sheet */}
-      <section className="absolute inset-x-0 bottom-0 z-10 max-h-[58%] overflow-y-auto rounded-t-[2rem] bg-white/95 p-4 shadow-[0_-10px_30px_rgba(15,23,42,0.15)] backdrop-blur sm:p-5">
+      <section className="toy-panel animate-spring-up absolute inset-x-0 bottom-0 z-10 max-h-[58%] overflow-y-auto rounded-t-[2rem] p-4 shadow-[0_-10px_30px_rgba(15,23,42,0.15)] backdrop-blur sm:p-5">
         <div className="mx-auto w-full max-w-3xl">
           {joinError && (
             <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-rose-50 px-3 py-2">
@@ -310,7 +310,7 @@ export function LobbyPage() {
                 <button
                   type="button"
                   onClick={handleDice}
-                  className="shrink-0 rounded-xl bg-violet-100 px-3 py-2 text-lg transition hover:bg-violet-200 active:scale-95"
+                  className="btn-toy shrink-0 rounded-xl bg-violet-100 px-3 py-2 text-lg hover:bg-violet-200"
                   aria-label="Tên ngẫu nhiên"
                   title="Tên ngẫu nhiên"
                 >
@@ -320,7 +320,7 @@ export function LobbyPage() {
                   type="button"
                   onClick={handleSaveName}
                   disabled={joining}
-                  className="shrink-0 rounded-xl bg-sky-500 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-sky-400 active:scale-95 disabled:opacity-50"
+                  className="btn-toy shrink-0 rounded-xl bg-sky-500 px-3 py-2 text-xs font-extrabold text-white hover:bg-sky-400 disabled:opacity-50"
                 >
                   Lưu
                 </button>
@@ -398,7 +398,7 @@ export function LobbyPage() {
                   type="button"
                   onClick={handleStart}
                   disabled={joining || (room?.players.length ?? 0) === 0}
-                  className="mt-3 w-full rounded-2xl bg-gradient-to-b from-orange-400 to-orange-500 px-4 py-3.5 text-base font-black text-white shadow-[0_5px_0_#c2410c] transition active:translate-y-0.5 active:shadow-[0_2px_0_#c2410c] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="btn-toy mt-3 w-full rounded-2xl bg-gradient-to-b from-orange-400 to-orange-500 px-4 py-3.5 text-base font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   🏁 BẮT ĐẦU ĐUA
                 </button>

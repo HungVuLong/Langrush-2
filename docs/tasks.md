@@ -34,3 +34,10 @@
 - [x] **Question Set API:** Create `POST /api/question-sets` and `PUT /api/question-sets/:id` (validated by `editCode`) in Express.
 - [x] **Quick Set Builder UI (`/create-set`):** Build a form allowing teachers to add questions manually or bulk-import via pasted CSV/TSV text from Excel.
 - [x] **Classroom Analytics & CSV Export:** Calculate per-question accuracy on the server at `game_over`, display the "Hardest Question" card to the Host on Podium, and add a UTF-8 BOM `.csv` scoreboard download button.
+
+## Phase 7: Visual Polish ("Juicy" UI/3D) & 60 FPS Performance Optimization
+- [x] **Zero-Allocation 3D Environment:** Replace individual environment meshes with `THREE.InstancedMesh` + object pooling for roadside trees, clouds, and track stripes (target < 15 draw calls total).
+- [x] **Curved World Shader & MatCap Materials:** Inject a custom vertex shader hook (`onBeforeCompile`) on track/gate materials to create a horizon-curving effect, and switch characters/gates to lightweight `MeshMatcapMaterial` (disable expensive dynamic `castShadow`).
+- [x] **Character "Juice" & Camera Dynamics:** Implement Squash-and-Stretch scaling, body tilt on lane switch, dynamic FOV widening (`60` -> `72`) during Combo boosts, and a pooled 3D particle burst on gate collision.
+- [x] **Transient HUD Updates:** Refactor `RaceHUD.tsx` to update progress bars and speed overlays via direct DOM refs (`zustand.subscribe`) to eliminate React re-renders during active gameplay.
+- [x] **Toy-Box CSS UI System:** Upgrade buttons, question cards, and Podium modals with tactile 3D bottom-borders, spring animations, and CSS-only anime speed-line overlays.

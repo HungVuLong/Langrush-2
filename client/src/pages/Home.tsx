@@ -112,7 +112,7 @@ export function HomePage() {
           <button
             type="button"
             onClick={handleJoin}
-            className="mt-3 w-full rounded-2xl bg-gradient-to-b from-orange-400 to-orange-500 px-6 py-4 text-lg font-black text-white shadow-[0_6px_0_#c2410c] transition active:translate-y-1 active:shadow-[0_2px_0_#c2410c]"
+            className="btn-toy mt-3 w-full rounded-2xl bg-gradient-to-b from-orange-400 to-orange-500 px-6 py-4 text-lg font-black text-white"
           >
             VÀO ĐUA NGAY
           </button>
@@ -128,7 +128,7 @@ export function HomePage() {
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="w-full rounded-2xl border-2 border-sky-200 bg-sky-50 px-6 py-3 text-base font-extrabold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100 active:scale-[0.99]"
+            className="btn-toy w-full rounded-2xl bg-sky-100 px-6 py-3 text-base font-extrabold text-sky-700 hover:bg-sky-200"
           >
             ➕ Tạo phòng mới
           </button>
@@ -248,7 +248,7 @@ function CreateRoomModal({ onClose, onCreated }: CreateRoomModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white p-5 shadow-2xl sm:p-6">
+      <div className="card-toy toy-panel animate-spring-up max-h-[90vh] w-full max-w-lg overflow-y-auto p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-2xl font-black text-slate-800">Tạo phòng mới</h2>
@@ -358,7 +358,7 @@ function CreateRoomModal({ onClose, onCreated }: CreateRoomModalProps) {
           type="button"
           onClick={handleCreate}
           disabled={!selectedSetId || creating}
-          className="mt-4 w-full rounded-2xl bg-gradient-to-b from-sky-400 to-sky-500 px-6 py-3.5 text-base font-black text-white shadow-[0_5px_0_#0369a1] transition active:translate-y-0.5 active:shadow-[0_2px_0_#0369a1] disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-toy mt-4 w-full rounded-2xl bg-gradient-to-b from-sky-400 to-sky-500 px-6 py-3.5 text-base font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           {creating ? 'Đang tạo phòng...' : 'Tạo phòng & vào sảnh'}
         </button>

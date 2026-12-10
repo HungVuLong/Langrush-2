@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { TouchEvent } from 'react';
 
@@ -12,6 +12,7 @@ import {
   MAX_SPEED,
   STUN_MS,
   SWIPE_THRESHOLD,
+  laneColor,
   laneFromIndex,
   laneIndex,
   laneX,
@@ -22,8 +23,12 @@ import { clearSession } from '../lib/session';
 import { emitWithAck, socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
 import { AnswerGates } from './AnswerGates';
+import { CameraRig } from './CameraRig';
+import { ParticleBurst, type ParticleBurstHandle } from './ParticleBurst';
+import { PerfProbe } from './PerfProbe';
 import { PlayerPet } from './PlayerPet';
-import { RaceHUD, type LeaderboardEntry } from './RaceHUD';
+import { RaceHUD } from './RaceHUD';
+import { SpeedLines } from './SpeedLines';
 import { Track } from './Track';
 
 interface RaceSceneProps {
@@ -32,20 +37,19 @@ interface RaceSceneProps {
 
 type StoreSnapshot = ReturnType<typeof useGameStore.getState>;
 
+/**
+ * Phase 7: this component subscribes only to the values that change the scene
+ * graph (question, phase, pet, language). Score, combo, lane and rivals are read
+ * inside R3F frames or written into the DOM by `RaceHUD`, so answering a
+ * question no longer re-renders React while the race is running.
+ */
 export function RaceScene({ pin }: RaceSceneProps) {
   const navigate = useNavigate();
 
   const questions = useGameStore((state) => state.questions);
   const questionIndex = useGameStore((state) => state.questionIndex);
-  const lane = useGameStore((state) => state.lane);
-  const score = useGameStore((state) => state.score);
-  const combo = useGameStore((state) => state.combo);
   const phase = useGameStore((state) => state.phase);
   const petId = useGameStore((state) => state.petId);
-  const nickname = useGameStore((state) => state.nickname);
-  const playerId = useGameStore((state) => state.playerId);
-  const room = useGameStore((state) => state.room);
-  const opponents = useGameStore((state) => state.opponents);
   const language = useGameStore((state) => state.language);
 
   const [stunned, setStunned] = useState(false);
@@ -58,14 +62,18 @@ export function RaceScene({ pin }: RaceSceneProps) {
   const answerInFlight = useRef(false);
   const laneLockRef = useRef(false);
   const laneLockTimer = useRef<number | null>(null);
+  const burstRef = useRef<ParticleBurstHandle>(null);
   const speech = useSpeech(language);
 
   const total = questions.length;
   const currentQuestion = questions[questionIndex];
-  const myProgress =
-    total === 0
-      ? 0
-      : Math.min(1, (questionIndex + (phase === 'finished' ? 1 : 0)) / total);
+
+  const fireBurst = useCallback((answerIndex: LaneIndex, correct: boolean) => {
+    burstRef.current?.burst(
+      laneX(laneFromIndex(answerIndex)),
+      correct ? laneColor(answerIndex) : '#f43f5e',
+    );
+  }, []);
 
   const emitSync = useCallback(
     (state: StoreSnapshot, progress: number) => {
@@ -281,6 +289,8 @@ export function RaceScene({ pin }: RaceSceneProps) {
             throw new Error(response.error ?? 'SUBMIT_FAILED');
           }
 
+          fireBurst(answerIndex, response.correct === true);
+
           if (response.correct) {
             speedRef.current = Math.min(
               MAX_SPEED,
@@ -300,6 +310,8 @@ export function RaceScene({ pin }: RaceSceneProps) {
           // Offline / server hiccup: keep the race playable with the local
           // answer, but the server remains authoritative when reachable.
           const correct = answerIndex === question.correctIndex;
+          fireBurst(answerIndex, correct);
+
           const fallback = useGameStore.getState();
           fallback.recordAnswer(question.id, correct);
 
@@ -324,7 +336,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
         }
       })();
     },
-    [finishRace, pin, triggerStun],
+    [finishRace, fireBurst, pin, triggerStun],
   );
 
   const handleExit = useCallback(() => {
@@ -369,38 +381,6 @@ export function RaceScene({ pin }: RaceSceneProps) {
     move(delta < 0 ? -1 : 1);
   };
 
-  const leaderboard = useMemo<LeaderboardEntry[]>(() => {
-    const self: LeaderboardEntry = {
-      id: 'self',
-      nickname: nickname || 'Bạn',
-      petId,
-      score,
-      progress: myProgress,
-      isSelf: true,
-    };
-
-    const others = (room?.players ?? [])
-      .filter((player) => player.id !== playerId)
-      .map((player) => {
-        const synced = opponents[player.id];
-        return {
-          id: player.id,
-          nickname: player.nickname,
-          petId: player.petId,
-          score: Math.max(player.score, synced?.score ?? 0),
-          progress: Math.max(player.progress, synced?.progress ?? 0),
-          isSelf: false,
-        };
-      });
-
-    return [self, ...others].sort(
-      (a, b) =>
-        b.progress - a.progress ||
-        b.score - a.score ||
-        a.nickname.localeCompare(b.nickname),
-    );
-  }, [nickname, petId, score, myProgress, room, opponents, playerId]);
-
   return (
     <div
       className="relative h-full w-full touch-none select-none overflow-hidden bg-sky-200"
@@ -409,6 +389,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
     >
       <Canvas
         dpr={[1, 2]}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
         camera={{ position: [0, 4.8, 9], fov: 60 }}
         onCreated={({ camera }) => {
           // Look ahead down the track so gates sit mid-screen, below the HUD.
@@ -421,8 +402,10 @@ export function RaceScene({ pin }: RaceSceneProps) {
         <ambientLight intensity={0.9} />
         <directionalLight position={[8, 14, 6]} intensity={1.4} />
 
+        <CameraRig />
         <Track speedRef={speedRef} />
-        <PlayerPet lane={lane} stunned={stunned} petId={petId} />
+        <PlayerPet stunned={stunned} petId={petId} />
+        <ParticleBurst ref={burstRef} />
 
         {/* Direct 3D lane tap targets (Grade 1–2 mouse / tablet users). */}
         {([0, 1, 2] as const).map((index) => (
@@ -453,16 +436,16 @@ export function RaceScene({ pin }: RaceSceneProps) {
             onAnswered={handleAnswered}
           />
         )}
+
+        <PerfProbe />
       </Canvas>
+
+      <SpeedLines />
 
       <RaceHUD
         question={phase === 'racing' ? currentQuestion ?? null : null}
         questionIndex={questionIndex}
         totalQuestions={total}
-        progress={Math.round(myProgress * 100)}
-        score={score}
-        combo={combo}
-        leaderboard={leaderboard}
         speaking={speech.speaking}
         speechEnabled={speech.enabled}
         speechSupported={speech.supported}
@@ -491,7 +474,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
       {phase === 'finished' && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-slate-900/70 p-6 text-center text-white">
           <h2 className="text-3xl font-black">🏁 Về đích!</h2>
-          <p className="text-lg font-semibold">Tổng điểm: {score}</p>
+          <FinalScore />
           <p className="animate-pulse text-sm font-semibold text-sky-200">
             Đang chờ các tay đua khác...
           </p>
@@ -502,7 +485,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
               useGameStore.getState().reset();
               navigate('/');
             }}
-            className="rounded-full bg-white/15 px-6 py-2 text-sm font-bold text-white transition hover:bg-white/25"
+            className="btn-toy rounded-full bg-white/15 px-6 py-2 text-sm font-bold text-white transition hover:bg-white/25"
           >
             Về trang chủ
           </button>
@@ -510,4 +493,23 @@ export function RaceScene({ pin }: RaceSceneProps) {
       )}
     </div>
   );
+}
+
+/** Final score printed through a ref so the live score never re-renders. */
+function FinalScore() {
+  const ref = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      if (ref.current) {
+        ref.current.textContent = `Tổng điểm: ${useGameStore.getState().score}`;
+      }
+    };
+
+    sync();
+
+    return useGameStore.subscribe(sync);
+  }, []);
+
+  return <p ref={ref} className="text-lg font-semibold" />;
 }

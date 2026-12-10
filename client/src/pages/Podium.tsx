@@ -82,7 +82,7 @@ export function PodiumPage() {
           <button
             type="button"
             onClick={goHome}
-            className="mt-4 rounded-2xl bg-sky-500 px-6 py-2.5 text-sm font-extrabold text-white shadow transition hover:bg-sky-400"
+            className="btn-toy mt-4 rounded-2xl bg-sky-500 px-6 py-2.5 text-sm font-extrabold text-white hover:bg-sky-400"
           >
             Về trang chủ
           </button>
@@ -127,7 +127,7 @@ export function PodiumPage() {
         </span>
       </header>
 
-      <section className="absolute inset-x-0 bottom-0 z-10 max-h-[46%] overflow-y-auto rounded-t-[2rem] bg-white/95 p-4 shadow-[0_-10px_30px_rgba(0,0,0,0.35)] backdrop-blur sm:p-5">
+      <section className="toy-panel animate-spring-up absolute inset-x-0 bottom-0 z-10 max-h-[46%] overflow-y-auto rounded-t-[2rem] p-4 shadow-[0_-10px_30px_rgba(0,0,0,0.35)] backdrop-blur sm:p-5">
         <div className="mx-auto w-full max-w-2xl">
           {myEntry ? (
             <>
@@ -164,14 +164,14 @@ export function PodiumPage() {
                   type="button"
                   onClick={() => setReviewOpen(true)}
                   disabled={wrongQuestions.length === 0}
-                  className="flex-1 rounded-2xl bg-gradient-to-b from-violet-400 to-violet-500 px-5 py-3 text-sm font-black text-white shadow-[0_4px_0_#5b21b6] transition active:translate-y-0.5 active:shadow-[0_1px_0_#5b21b6] disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
+                  className="btn-toy flex-1 rounded-2xl bg-gradient-to-b from-violet-400 to-violet-500 px-5 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300"
                 >
                   🔍 Ôn lại từ sai ({wrongQuestions.length})
                 </button>
                 <button
                   type="button"
                   onClick={goHome}
-                  className="flex-1 rounded-2xl bg-slate-800 px-5 py-3 text-sm font-black text-white shadow-[0_4px_0_#0f172a] transition active:translate-y-0.5 active:shadow-[0_1px_0_#0f172a]"
+                  className="btn-toy flex-1 rounded-2xl bg-slate-800 px-5 py-3 text-sm font-black text-white"
                 >
                   🏠 Về trang chủ
                 </button>
@@ -185,7 +185,7 @@ export function PodiumPage() {
               <button
                 type="button"
                 onClick={goHome}
-                className="mt-3 w-full rounded-2xl bg-slate-800 px-5 py-3 text-sm font-black text-white"
+                className="btn-toy mt-3 w-full rounded-2xl bg-slate-800 px-5 py-3 text-sm font-black text-white"
               >
                 🏠 Về trang chủ
               </button>
@@ -216,7 +216,7 @@ export function PodiumPage() {
           </div>
 
           {isHost && (
-            <div className="mt-3 rounded-2xl border-2 border-amber-200 bg-amber-50 p-3">
+            <div className="card-toy mt-3 border-amber-200 bg-amber-50 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-black uppercase tracking-wider text-amber-700">
                   👩‍🏫 Báo cáo lớp học
@@ -224,7 +224,7 @@ export function PodiumPage() {
                 <button
                   type="button"
                   onClick={handleExportScoreboard}
-                  className="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-white shadow transition hover:bg-emerald-400 active:scale-95"
+                  className="btn-toy rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-emerald-400"
                 >
                   ⬇️ Xuất bảng điểm CSV
                 </button>
@@ -256,7 +256,7 @@ export function PodiumPage() {
 
       {reviewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-sm">
-          <div className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white p-5 shadow-2xl">
+          <div className="card-toy toy-panel animate-spring-up max-h-[85vh] w-full max-w-xl overflow-y-auto p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-black text-slate-800">
@@ -286,7 +286,7 @@ export function PodiumPage() {
               {wrongQuestions.map((question, questionIndex) => (
                 <div
                   key={question.id}
-                  className="rounded-2xl border-2 border-slate-100 p-3"
+                  className="card-toy rounded-2xl p-3"
                 >
                   <p className="text-sm font-extrabold text-slate-800">
                     {questionIndex + 1}. {question.promptText}
