@@ -81,6 +81,8 @@ async function finalizeRoom(
 
   const results = rooms.buildResults(room);
   const podium = rooms.buildPodium(room);
+  const hardestQuestion = rooms.buildHardestQuestion(room);
+  const totalQuestions = room.questions.length;
 
   try {
     const match = await prisma.matchHistory.create({
@@ -92,11 +94,16 @@ async function finalizeRoom(
     });
 
     rooms.setMatchId(room, match.id);
-    io.to(pin).emit('game_over', { podium, matchId: match.id });
+    io.to(pin).emit('game_over', {
+      podium,
+      matchId: match.id,
+      hardestQuestion,
+      totalQuestions,
+    });
   } catch (error) {
     console.error('[game_over] failed to persist match history:', error);
     // Still let players reach the podium if persistence fails.
-    io.to(pin).emit('game_over', { podium });
+    io.to(pin).emit('game_over', { podium, hardestQuestion, totalQuestions });
   }
 }
 
@@ -129,7 +136,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
 
         const questionSet = await prisma.questionSet.findUnique({
           where: { id: payload.setId },
-          select: { id: true, gradeLevel: true },
+          select: { id: true, gradeLevel: true, language: true },
         });
 
         if (!questionSet || questionSet.gradeLevel !== payload.gradeLevel) {
@@ -141,6 +148,7 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
           socketId: socket.id,
           gradeLevel: payload.gradeLevel,
           setId: questionSet.id,
+          language: questionSet.language,
         });
 
         ack({ pin: room.pin });
@@ -221,6 +229,14 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
           result.room.status === 'finished'
             ? rooms.buildPodium(result.room)
             : undefined,
+        hardestQuestion:
+          result.room.status === 'finished'
+            ? rooms.buildHardestQuestion(result.room)
+            : undefined,
+        totalQuestions:
+          result.room.status === 'finished'
+            ? result.room.questions.length
+            : undefined,
       });
     });
 
@@ -270,7 +286,10 @@ export function registerSocketHandlers(io: IO, rooms: RoomManager): void {
         }
 
         scheduleMatchTimeout(io, rooms, pin);
-        io.to(pin).emit('game_started', { questions });
+        io.to(pin).emit('game_started', {
+          questions,
+          language: racingRoom.language,
+        });
       } catch (error) {
         console.error('[start_game] failed:', error);
       }

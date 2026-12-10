@@ -46,6 +46,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
   const playerId = useGameStore((state) => state.playerId);
   const room = useGameStore((state) => state.room);
   const opponents = useGameStore((state) => state.opponents);
+  const language = useGameStore((state) => state.language);
 
   const [stunned, setStunned] = useState(false);
   const stunnedRef = useRef(false);
@@ -57,7 +58,7 @@ export function RaceScene({ pin }: RaceSceneProps) {
   const answerInFlight = useRef(false);
   const laneLockRef = useRef(false);
   const laneLockTimer = useRef<number | null>(null);
-  const speech = useSpeech();
+  const speech = useSpeech(language);
 
   const total = questions.length;
   const currentQuestion = questions[questionIndex];
@@ -106,6 +107,8 @@ export function RaceScene({ pin }: RaceSceneProps) {
         nickname: state.nickname || 'Bạn',
         petId: state.petId,
         score: state.score,
+        correct: state.correctCount,
+        wrong: state.wrongCount,
         rank: 1,
       },
     ]);

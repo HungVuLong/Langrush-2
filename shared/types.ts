@@ -16,6 +16,9 @@ export type Lane = 'left' | 'center' | 'right';
 
 export type RoomStatus = 'lobby' | 'racing' | 'finished';
 
+/** Language a question set is written in; drives TTS voice selection. */
+export type QuestionLanguage = 'en' | 'ja';
+
 /* -------------------------------------------------------------------------- */
 /*                                  Entities                                  */
 /* -------------------------------------------------------------------------- */
@@ -29,6 +32,46 @@ export interface QuestionSetDTO {
 
 export interface QuestionSetListResponse {
   sets: QuestionSetDTO[];
+}
+
+/** One question supplied by the teacher in the quick set builder. */
+export interface QuestionInputDTO {
+  promptText: string;
+  /** Optional TTS override; defaults to the prompt text. */
+  audioText?: string | null;
+  imageUrl?: string | null;
+  options: [string, string, string];
+  correctIndex: 0 | 1 | 2;
+}
+
+export interface CreateQuestionSetPayload {
+  title: string;
+  gradeLevel: GradeLevel;
+  language: QuestionLanguage;
+  /** 4-digit code the teacher uses to edit this set later. */
+  editCode: string;
+  questions: QuestionInputDTO[];
+}
+
+export interface UpdateQuestionSetPayload
+  extends Omit<CreateQuestionSetPayload, 'editCode'> {
+  editCode: string;
+}
+
+export interface QuestionSetMutationResponse {
+  ok: boolean;
+  error?: string;
+  set?: QuestionSetDTO;
+}
+
+/** Per-question accuracy aggregated across the class at `game_over`. */
+export interface QuestionAccuracy {
+  questionId: string;
+  promptText: string;
+  correctCount: number;
+  answerCount: number;
+  /** 0..1 */
+  correctRate: number;
 }
 
 export interface ApiErrorResponse {
@@ -104,6 +147,8 @@ export interface RoomStateDTO {
   pin: string;
   gradeLevel: GradeLevel;
   setId: string;
+  /** Question set language ('en' | 'ja'), used to pick a TTS voice. */
+  language: string;
   hostId: string;
   status: RoomStatus;
   players: PlayerState[];
@@ -114,6 +159,8 @@ export interface PodiumEntry {
   nickname: string;
   petId: string;
   score: number;
+  correct: number;
+  wrong: number;
   rank: number;
 }
 
@@ -167,6 +214,9 @@ export interface RejoinRoomResponse {
   matchId?: string;
   /** Present when the room already finished, so the client can show the podium. */
   podium?: PodiumEntry[];
+  /** Lowest-accuracy question, used by the teacher report card. */
+  hardestQuestion?: QuestionAccuracy;
+  totalQuestions?: number;
 }
 
 export interface StartGamePayload {
@@ -175,6 +225,8 @@ export interface StartGamePayload {
 
 export interface GameStartedPayload {
   questions: QuestionDTO[];
+  /** Question set language ('en' | 'ja'). */
+  language: string;
 }
 
 export interface PlayerSyncPayload {
@@ -232,6 +284,9 @@ export interface GameOverBroadcastPayload {
   podium: PodiumEntry[];
   /** MatchHistory id, omitted if persistence failed. */
   matchId?: string;
+  /** Lowest-accuracy question for the teacher report card. */
+  hardestQuestion?: QuestionAccuracy;
+  totalQuestions?: number;
 }
 
 /** Events emitted by the client and handled by the server. */

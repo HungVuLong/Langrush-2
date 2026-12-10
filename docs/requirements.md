@@ -12,7 +12,7 @@
 
 ## 2. Database Schema (PostgreSQL / Prisma)
 
-- `QuestionSet`: `id`, `title`, `gradeLevel` (`PRIMARY` | `SECONDARY`), `language`.
+- `QuestionSet`: `id`, `title`, `gradeLevel` (`PRIMARY` | `SECONDARY`), `language`, `editCode` (mã PIN 4 số để sửa bộ đề tự tạo; `null` với đề mặc định).
 - `Question`: `id`, `setId`, `promptText`, `audioText`, `imageUrl`, `options` (JSON array of 3 strings), `correctIndex` (0 | 1 | 2).
 - `Pet`: `id`, `name`, `modelConfig` (JSON), `unlockCost` (default 300).
 - `MatchHistory`: `id`, `roomPin`, `setId`, `playerResults` (JSON), `playedAt`.
@@ -53,3 +53,26 @@
    - Ngoài điều kiện hoàn thành hết N câu hỏi, đặt bộ đếm tổng thời gian trận (VD: tối đa 90 giây). Tránh trường hợp 1 học sinh treo máy làm cả lớp phải chờ mãi không sang được màn hình Bục Vinh Quang.
 8. **Chống gian lận & Xác thực điểm phía Server:**
    - Client gửi `{ questionId, chosenIndex, reactionTimeMs }` lên Server khi qua cổng. Server đối chiếu `correctIndex` và tính điểm + thưởng tốc độ (Speed Bonus: +0 đến +50 điểm tùy độ nhanh) thay vì tin tưởng tuyệt đối con số `score` từ Client gửi lên.
+
+## 5. Teacher Utilities (Tạo bộ đề & Báo cáo lớp học)
+
+### A. Tạo bộ đề nhanh (Quick Question Set Builder - `/create-set`)
+1. **Nhập thủ công trực quan:**
+   - Giáo viên nhập Tên bộ đề, chọn Cấp học (`PRIMARY` / `SECONDARY`), ngôn ngữ (`EN` / `JA`).
+   - Thêm từng câu hỏi (tối thiểu 5 câu): Nhập câu hỏi, nhập 3 đáp án và bấm chọn nút radio đánh dấu đáp án đúng.
+   - Với `PRIMARY`: Cho phép chọn nhanh icon/emoji minh họa có sẵn hoặc dán link ảnh (tránh bắt giáo viên phải upload file rườm rà).
+2. **Import nhanh từ CSV / Dán từ Excel:**
+   - Hỗ trợ nút **"Dán từ Excel/CSV"** theo định dạng 5 cột: `Câu hỏi | Đáp án A | Đáp án B | Đáp án C | Vị trí đúng (1/2/3)`. Hệ thống tự động parse thành danh sách câu hỏi trong 1 giây.
+   - Bảo vệ bộ đề bằng **Mã chỉnh sửa 4 số (`editCode`)** lưu trong bảng `question_sets` để giáo viên có thể sửa lại bộ đề của mình sau này mà không cần tạo tài khoản.
+
+### B. Báo cáo & Xuất kết quả lớp học (Post-Match Teacher Report)
+1. **Thống kê câu hỏi khó nhất lớp:**
+   - Ngay trên màn hình Podium của Host (Giáo viên), hiển thị thẻ **"Câu hỏi cả lớp hay sai nhất"** (tỷ lệ trả lời đúng thấp nhất) để giáo viên giảng lại ngay trên lớp.
+2. **Xuất file CSV / Excel (`Xuất Bảng Điểm`):**
+   - Nút tải file `.csv` (mã hóa UTF-8 BOM để mở bằng Excel tiếng Việt không bị lỗi font) gồm các cột: `Hạng | Tên học sinh | Tổng điểm | Số câu đúng | Tổng số câu | Tỷ lệ chính xác (%)`.
+
+### C. REST API cho bộ đề tự tạo
+- `POST /api/question-sets`: body `{ title, gradeLevel, language, editCode, questions[] }`; trả `201 { ok: true, set }`. Bắt buộc từ 5 đến 100 câu, mỗi câu đúng 3 đáp án, `editCode` gồm đúng 4 chữ số. `editCode` không bao giờ trả về trong DTO.
+- `PUT /api/question-sets/:id`: body như trên; Server kiểm tra `editCode` trước khi thay toàn bộ danh sách câu hỏi.
+- Mã lỗi: `INVALID_SET_TITLE`, `INVALID_LANGUAGE`, `INVALID_EDIT_CODE_FORMAT`, `INVALID_EDIT_CODE`, `QUESTION_SET_NOT_EDITABLE` (đề mặc định không có `editCode`), `TOO_FEW_QUESTIONS`, `TOO_MANY_QUESTIONS`, `INVALID_QUESTIONS`.
+- Thống kê độ khó từng câu được tính trong RAM lúc `game_over` (dựa trên `answeredQuestionIds` / `wrongQuestionIds` của người chơi) rồi gửi kèm `game_over` và `rejoin_room` (khi phòng đã `finished`): `hardestQuestion`, `totalQuestions`, mỗi `PodiumEntry` có thêm `correct` / `wrong`.

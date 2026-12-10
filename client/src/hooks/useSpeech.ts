@@ -12,12 +12,16 @@ interface SpeechControls {
 
 /**
  * Thin wrapper around the native Web Speech API (AGENTS.md: no paid TTS).
- * Auto-speaks English prompts; the HUD exposes a replay button and a mute
- * toggle for classrooms without audio.
+ * Auto-speaks prompts in the set language; the HUD exposes a replay button and
+ * a mute toggle for classrooms without audio.
  */
-export function useSpeech(): SpeechControls {
+export function useSpeech(language = 'en'): SpeechControls {
   const supported =
     typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  const isJapanese = language.toLowerCase().startsWith('ja');
+  const languagePrefix = isJapanese ? 'ja' : 'en';
+  const speechLang = isJapanese ? 'ja-JP' : 'en-US';
 
   const [enabled, setEnabled] = useState(true);
   const [speaking, setSpeaking] = useState(false);
@@ -47,10 +51,13 @@ export function useSpeech(): SpeechControls {
       }
 
       setVoiceAvailable(
-        voices.some((voice) => voice.lang.toLowerCase().startsWith('en')),
+        voices.some((voice) =>
+          voice.lang.toLowerCase().startsWith(languagePrefix),
+        ),
       );
     };
 
+    setVoiceAvailable(true);
     updateVoices();
     synth.addEventListener('voiceschanged', updateVoices);
 
@@ -63,7 +70,7 @@ export function useSpeech(): SpeechControls {
       window.clearTimeout(timer);
       synth.removeEventListener('voiceschanged', updateVoices);
     };
-  }, [supported]);
+  }, [supported, languagePrefix]);
 
   useEffect(() => {
     enabledRef.current = enabled;
@@ -84,21 +91,24 @@ export function useSpeech(): SpeechControls {
       synth.cancel();
 
       const utterance = new SpeechSynthesisUtterance(text.trim());
-      utterance.lang = 'en-US';
+      utterance.lang = speechLang;
       utterance.rate = 0.92;
       utterance.pitch = 1.05;
       utterance.volume = 1;
 
       const voices = synth.getVoices();
-      const englishVoice =
-        voices.find(
-          (voice) =>
-            voice.lang.toLowerCase().startsWith('en') &&
-            /google|samantha|zira|aria|natural/i.test(voice.name),
-        ) ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('en'));
+      const languageVoices = voices.filter((voice) =>
+        voice.lang.toLowerCase().startsWith(languagePrefix),
+      );
+      const preferredVoice =
+        languageVoices.find((voice) =>
+          /google|samantha|zira|aria|natural|kyoko|otoya|nanami/i.test(
+            voice.name,
+          ),
+        ) ?? languageVoices[0];
 
-      if (englishVoice) {
-        utterance.voice = englishVoice;
+      if (preferredVoice) {
+        utterance.voice = preferredVoice;
       }
 
       utterance.onstart = () => setSpeaking(true);
@@ -107,7 +117,7 @@ export function useSpeech(): SpeechControls {
 
       synth.speak(utterance);
     },
-    [supported],
+    [languagePrefix, speechLang, supported],
   );
 
   const toggle = useCallback(() => {

@@ -101,6 +101,16 @@ export function RaceHUD({
           )}
         </div>
 
+        {question?.imageUrl && (
+          <img
+            src={question.imageUrl}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="mx-auto mt-2 max-h-20 rounded-xl object-contain sm:max-h-24"
+          />
+        )}
+
         {question && (
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             {question.options.map((option, index) => (
@@ -129,7 +139,7 @@ export function RaceHUD({
 
         {(!speechSupported || !voiceAvailable) && question && (
           <p className="mt-2 rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-700">
-            🔇 Thiết bị chưa có giọng đọc tiếng Anh — câu hỏi hiển thị to trên
+            🔇 Thiết bị chưa có giọng đọc phù hợp — câu hỏi hiển thị to trên
             màn hình.
           </p>
         )}

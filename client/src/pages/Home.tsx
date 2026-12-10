@@ -138,6 +138,14 @@ export function HomePage() {
             <br />
             Không cần đăng nhập, không cần tài khoản.
           </p>
+
+          <button
+            type="button"
+            onClick={() => navigate('/create-set')}
+            className="mt-3 w-full rounded-xl border-2 border-dashed border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-extrabold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100 active:scale-[0.99]"
+          >
+            👩‍🏫 Giáo viên: tạo bộ đề mới
+          </button>
         </section>
 
         <footer className="text-center text-xs font-semibold text-sky-900/50">

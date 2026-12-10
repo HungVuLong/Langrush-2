@@ -123,6 +123,7 @@ export function SocketBridge() {
           status: response.status,
           podium: response.podium,
           matchId: response.matchId,
+          hardestQuestion: response.hardestQuestion,
         });
 
         saveSession({
@@ -161,11 +162,14 @@ export function SocketBridge() {
       useGameStore.getState().setRoom(room);
     };
 
-    const onGameStarted = ({ questions }: GameStartedPayload) => {
+    const onGameStarted = ({
+      questions,
+      language,
+    }: GameStartedPayload) => {
       const state = useGameStore.getState();
       const pin = currentPin();
 
-      state.setQuestions(questions);
+      state.setQuestions(questions, language);
       state.startRace();
 
       if (pin) {
@@ -196,11 +200,15 @@ export function SocketBridge() {
       });
     };
 
-    const onGameOver = ({ podium, matchId }: GameOverBroadcastPayload) => {
+    const onGameOver = ({
+      podium,
+      matchId,
+      hardestQuestion,
+    }: GameOverBroadcastPayload) => {
       const state = useGameStore.getState();
       const pin = currentPin();
 
-      state.setPodium(podium, matchId);
+      state.setPodium(podium, matchId, hardestQuestion);
       state.setPhase('finished');
 
       if (pin) {

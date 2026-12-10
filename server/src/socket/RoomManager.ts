@@ -7,6 +7,7 @@ import type {
   PlayerSessionState,
   PlayerState,
   PodiumEntry,
+  QuestionAccuracy,
   QuestionDTO,
   RoomStateDTO,
   RoomStatus,
@@ -29,6 +30,8 @@ export interface Room {
   pin: string;
   gradeLevel: GradeLevel;
   setId: string;
+  /** Question set language ('en' | 'ja'), picked from the DB at creation. */
+  language: string;
   /** Socket that called `create_room`; its first join becomes the host. */
   creatorSocketId: string;
   /** Stable player id of the host (survives reconnects). */
@@ -46,6 +49,7 @@ export interface CreateRoomParams {
   socketId: string;
   gradeLevel: GradeLevel;
   setId: string;
+  language?: string;
 }
 
 export interface JoinRoomParams {
@@ -235,7 +239,12 @@ export class RoomManager {
     return this.rooms.size;
   }
 
-  createRoom({ socketId, gradeLevel, setId }: CreateRoomParams): Room {
+  createRoom({
+    socketId,
+    gradeLevel,
+    setId,
+    language,
+  }: CreateRoomParams): Room {
     // A socket may only own one pending room.
     if (this.socketRooms.has(socketId)) {
       const previous = this.detachSocket(socketId);
@@ -249,6 +258,7 @@ export class RoomManager {
       pin: this.generatePin(),
       gradeLevel,
       setId,
+      language: language ?? 'en',
       creatorSocketId: socketId,
       hostId: '',
       status: 'lobby',
@@ -593,8 +603,56 @@ export class RoomManager {
       nickname: result.nickname,
       petId: result.petId,
       score: result.score,
+      correct: result.correct,
+      wrong: result.wrong,
       rank: result.rank,
     }));
+  }
+
+  /**
+   * Finds the question with the lowest correct-answer ratio across the class.
+   * Questions nobody answered (AFK / timeout) are ignored so the report always
+   * points at a question the class actually attempted.
+   */
+  buildHardestQuestion(room: Room): QuestionAccuracy | undefined {
+    const players = [...room.players.values()];
+    let hardest: QuestionAccuracy | undefined;
+
+    for (const question of room.questions) {
+      let answerCount = 0;
+      let wrongCount = 0;
+
+      for (const player of players) {
+        if (!player.answeredQuestionIds.includes(question.id)) {
+          continue;
+        }
+
+        answerCount += 1;
+
+        if (player.wrongQuestionIds.includes(question.id)) {
+          wrongCount += 1;
+        }
+      }
+
+      if (answerCount === 0) {
+        continue;
+      }
+
+      const correctCount = answerCount - wrongCount;
+      const correctRate = correctCount / answerCount;
+
+      if (!hardest || correctRate < hardest.correctRate) {
+        hardest = {
+          questionId: question.id,
+          promptText: question.promptText,
+          correctCount,
+          answerCount,
+          correctRate,
+        };
+      }
+    }
+
+    return hardest;
   }
 
   toSession(player: RoomPlayer): PlayerSessionState {
@@ -619,6 +677,7 @@ export class RoomManager {
       pin: room.pin,
       gradeLevel: room.gradeLevel,
       setId: room.setId,
+      language: room.language,
       hostId: room.hostId,
       status: room.status,
       players: [...room.players.values()].map(

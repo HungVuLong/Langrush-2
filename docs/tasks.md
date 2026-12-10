@@ -28,3 +28,9 @@
 - [x] **Audio Unlock & Fallback:** Trigger silent `speechSynthesis` unlock on the Home screen "Join" button click; add visual fallback badge if TTS voice is unavailable.
 - [x] **Match Hard-Timeout & Host Migration:** Add a 90-second server-side room timer to force `game_over` if a player goes AFK, plus automatic host transfer if the creator disconnects in Lobby.
 - [x] **Nickname Sanitizer:** Add duplicate suffix numbering (`Name (2)`) and basic VN/EN profanity filtering in `RoomManager.ts`.
+
+## Phase 6: Teacher Tools & Classroom Reporting
+- [x] **Database Migration:** Add optional `editCode` column to `QuestionSet` in `schema.prisma` and run Prisma migration.
+- [x] **Question Set API:** Create `POST /api/question-sets` and `PUT /api/question-sets/:id` (validated by `editCode`) in Express.
+- [x] **Quick Set Builder UI (`/create-set`):** Build a form allowing teachers to add questions manually or bulk-import via pasted CSV/TSV text from Excel.
+- [x] **Classroom Analytics & CSV Export:** Calculate per-question accuracy on the server at `game_over`, display the "Hardest Question" card to the Host on Podium, and add a UTF-8 BOM `.csv` scoreboard download button.

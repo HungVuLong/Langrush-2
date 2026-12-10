@@ -5,6 +5,7 @@ import type {
   PlayerSessionState,
   PlayerState,
   PodiumEntry,
+  QuestionAccuracy,
   QuestionDTO,
   RoomStateDTO,
   RoomStatus,
@@ -21,6 +22,7 @@ interface HydratePayload {
   status: RoomStatus;
   podium?: PodiumEntry[];
   matchId?: string;
+  hardestQuestion?: QuestionAccuracy;
 }
 
 interface RaceState {
@@ -46,6 +48,9 @@ interface GameState extends RaceState {
   room: RoomStateDTO | null;
   podium: PodiumEntry[];
   matchId: string | null;
+  /** Question set language ('en' | 'ja'), drives TTS voice selection. */
+  language: string;
+  hardestQuestion: QuestionAccuracy | null;
 
   setConnection: (status: ConnectionStatus) => void;
   setPhase: (phase: GamePhase) => void;
@@ -56,7 +61,7 @@ interface GameState extends RaceState {
     petId?: string;
   }) => void;
   setRoom: (room: RoomStateDTO | null) => void;
-  setQuestions: (questions: QuestionDTO[]) => void;
+  setQuestions: (questions: QuestionDTO[], language?: string) => void;
   setQuestionIndex: (index: number) => void;
   setLane: (lane: Lane) => void;
   recordAnswer: (questionId: string, correct: boolean) => void;
@@ -64,7 +69,11 @@ interface GameState extends RaceState {
   hydrateSession: (payload: HydratePayload) => void;
   syncOpponent: (player: PlayerState) => void;
   removeOpponent: (playerId: string) => void;
-  setPodium: (podium: PodiumEntry[], matchId?: string) => void;
+  setPodium: (
+    podium: PodiumEntry[],
+    matchId?: string,
+    hardestQuestion?: QuestionAccuracy,
+  ) => void;
   startRace: () => void;
   resetRace: () => void;
   reset: () => void;
@@ -92,6 +101,8 @@ const initialGameState = {
   room: null,
   podium: [] as PodiumEntry[],
   matchId: null,
+  language: 'en',
+  hardestQuestion: null as QuestionAccuracy | null,
 };
 
 export const useGameStore = create<GameState>((set) => ({
@@ -114,7 +125,12 @@ export const useGameStore = create<GameState>((set) => ({
 
   setRoom: (room) => set({ room }),
 
-  setQuestions: (questions) => set({ questions, questionIndex: 0 }),
+  setQuestions: (questions, language) =>
+    set((state) => ({
+      questions,
+      questionIndex: 0,
+      language: language ?? state.language,
+    })),
 
   setQuestionIndex: (questionIndex) => set({ questionIndex }),
 
@@ -157,13 +173,22 @@ export const useGameStore = create<GameState>((set) => ({
       };
     }),
 
-  hydrateSession: ({ player, room, questions, status, podium, matchId }) =>
+  hydrateSession: ({
+    player,
+    room,
+    questions,
+    status,
+    podium,
+    matchId,
+    hardestQuestion,
+  }) =>
     set({
       restoring: false,
       playerId: player.id,
       nickname: player.nickname,
       petId: player.petId,
       room,
+      language: room.language,
       questions: status === 'lobby' ? [] : questions,
       questionIndex:
         status === 'lobby'
@@ -177,6 +202,7 @@ export const useGameStore = create<GameState>((set) => ({
       wrongQuestionIds: player.wrongQuestionIds,
       opponents: {},
       podium: podium ?? [],
+      hardestQuestion: hardestQuestion ?? null,
       matchId: matchId ?? null,
       phase:
         status === 'finished'
@@ -200,8 +226,12 @@ export const useGameStore = create<GameState>((set) => ({
       return { opponents };
     }),
 
-  setPodium: (podium, matchId) =>
-    set({ podium, matchId: matchId ?? null }),
+  setPodium: (podium, matchId, hardestQuestion) =>
+    set({
+      podium,
+      matchId: matchId ?? null,
+      hardestQuestion: hardestQuestion ?? null,
+    }),
 
   startRace: () =>
     set((state) => ({
@@ -217,6 +247,7 @@ export const useGameStore = create<GameState>((set) => ({
       opponents: {},
       podium: [],
       matchId: null,
+      hardestQuestion: null,
     })),
 
   resetRace: () => set({ ...initialRaceState }),

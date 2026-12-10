@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { PodiumStage } from '../components/PodiumStage';
 import { laneColor } from '../game/constants';
+import { buildScoreboardCsv, downloadScoreboardCsv } from '../lib/reportCsv';
 import { clearSession } from '../lib/session';
 import { socket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
@@ -19,8 +20,20 @@ export function PodiumPage() {
   const wrongQuestionIds = useGameStore((state) => state.wrongQuestionIds);
   const questions = useGameStore((state) => state.questions);
   const restoring = useGameStore((state) => state.restoring);
+  const room = useGameStore((state) => state.room);
+  const hardestQuestion = useGameStore((state) => state.hardestQuestion);
 
   const [reviewOpen, setReviewOpen] = useState(false);
+
+  const isHost = Boolean(room && playerId && room.hostId === playerId);
+
+  const handleExportScoreboard = () => {
+    const csv = buildScoreboardCsv(podium, questions.length);
+    downloadScoreboardCsv(
+      `langrush-${pin ?? 'match'}-bang-diem.csv`,
+      csv,
+    );
+  };
 
   const myEntry =
     podium.find((entry) => entry.playerId === playerId) ??
@@ -201,6 +214,43 @@ export function PodiumPage() {
               </div>
             ))}
           </div>
+
+          {isHost && (
+            <div className="mt-3 rounded-2xl border-2 border-amber-200 bg-amber-50 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-black uppercase tracking-wider text-amber-700">
+                  👩‍🏫 Báo cáo lớp học
+                </p>
+                <button
+                  type="button"
+                  onClick={handleExportScoreboard}
+                  className="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-white shadow transition hover:bg-emerald-400 active:scale-95"
+                >
+                  ⬇️ Xuất bảng điểm CSV
+                </button>
+              </div>
+
+              {hardestQuestion ? (
+                <>
+                  <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-amber-700/80">
+                    Câu hỏi cả lớp hay sai nhất
+                  </p>
+                  <p className="mt-0.5 text-sm font-extrabold text-slate-800">
+                    {hardestQuestion.promptText}
+                  </p>
+                  <p className="mt-1 text-xs font-bold text-amber-700">
+                    {hardestQuestion.correctCount}/{hardestQuestion.answerCount}{' '}
+                    trả lời đúng ·{' '}
+                    {Math.round(hardestQuestion.correctRate * 100)}%
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-xs font-semibold text-amber-700/80">
+                  Chưa có câu trả lời nào để phân tích.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

@@ -17,6 +17,7 @@ model QuestionSet {
   title        String
   gradeLevel   GradeLevel
   language     String   @default("en")
+  editCode     String?  @map("edit_code") @db.VarChar(6)
   questions    Question[]
   matchHistory MatchHistory[]
 
