@@ -8,7 +8,9 @@ import type {
   UpdateQuestionSetPayload,
 } from '@langrush/shared';
 
-const baseUrl = import.meta.env.VITE_SERVER_URL ?? '';
+import { API_BASE_URL } from './serverUrl';
+
+const baseUrl = API_BASE_URL;
 
 async function readError(response: Response): Promise<Error> {
   try {

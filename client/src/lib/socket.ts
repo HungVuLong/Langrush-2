@@ -5,10 +5,12 @@ import type {
   ServerToClientEvents,
 } from '@langrush/shared';
 
+import { SERVER_URL } from './serverUrl';
+
 /** Socket typed with the shared event contract (server → client, client → server). */
 export type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-const serverUrl = import.meta.env.VITE_SERVER_URL ?? 'http://localhost:3001';
+const serverUrl = SERVER_URL || 'http://localhost:3001';
 
 /**
  * Single shared socket for the app. Auto-connect is off so the home page can

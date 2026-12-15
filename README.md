@@ -61,6 +61,25 @@ npm run dev:client
 
 Mở `http://localhost:5173`, nhập PIN hoặc tạo phòng mới. Server API chạy ở `http://localhost:3001`.
 
+## ☁️ Deploy lên Render
+
+Repo đã có [`render.yaml`](render.yaml): 1 PostgreSQL + 1 Node server (Express + Socket.io) + 1 static site (Vite SPA).
+
+1. Bấm **Deploy to Render**:
+   `https://render.com/deploy?repo=https://github.com/HungVuLong/Langrush-2`
+2. Render tạo `langrush-db`, `langrush-server`, `langrush-web`; `DATABASE_URL`, `CLIENT_ORIGIN` và `VITE_SERVER_URL` được nối tự động.
+3. Nạp bộ đề mẫu một lần trong **Shell** của `langrush-server`:
+   ```bash
+   npm run seed --workspace @langrush/server
+   ```
+4. Mở `https://langrush-web.onrender.com` và tạo phòng.
+
+Ghi chú:
+
+- Server tự chạy `prisma migrate deploy` mỗi lần khởi động.
+- `CLIENT_ORIGIN` là danh sách origin được phép (phẩy ngăn cách) cho REST + Socket.io; để trống thì cho phép tất cả (chỉ nên dùng khi dev).
+- Gói **Free** của Render sẽ ngủ sau ~15 phút không dùng: lần mở đầu tiên chậm ~50 giây và phòng đang đua có thể mất kết nối. Dùng gói Starter cho lớp học thật.
+
 ## 📚 Tài liệu
 
 - [`docs/requirements.md`](docs/requirements.md) — đặc tả yêu cầu: luồng màn hình, schema CSDL, hợp đồng Socket.io.
@@ -69,4 +88,4 @@ Mở `http://localhost:5173`, nhập PIN hoặc tạo phòng mới. Server API c
 
 ## 🗺️ Trạng thái
 
-Dự án đã hoàn thành **Phase 1–4**: monorepo + PostgreSQL, socket room engine, đường đua 3D, và đầy đủ màn hình Home → Lobby → Race → Podium. Tiến độ chi tiết nằm trong [`docs/tasks.md`](docs/tasks.md).
+Dự án đã hoàn thành **Phase 1–8**: monorepo + PostgreSQL, socket room engine, đường đua 3D, đầy đủ màn hình Home → Lobby → Race → Podium, tối ưu 60 FPS và các cơ chế đặc trưng (thú cưng tiến hóa, Blind Audio, Fever Rush, mây mù, danh hiệu cuối trận). Tiến độ chi tiết nằm trong [`docs/tasks.md`](docs/tasks.md).
